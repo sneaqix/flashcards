@@ -3,11 +3,16 @@
 
 Écoute les nouvelles demandes avec Supabase Realtime (et vérifie quand même toutes les 5 minutes),
 les traite une par une avec `claude -p`, puis écrit les cartes dans pdf_jobs.resultat : l'élève
-les relit sur le site avant de les ajouter à son paquet.
+les relit sur le site avant de les ajouter à son paquet. Une notification web prévient l'élève
+à la fin (server/notify.mjs job).
+
+Écoute aussi notif_events (un compte a changé ses réglages de notifications) pour envoyer tout de
+suite la confirmation d'un nouvel abonnement (server/notify.mjs reminders --user).
 
 Configuration : ~/.config/flashcards-worker/.env (chmod 600), jamais dans le dépôt :
     SUPABASE_URL=https://xxxx.supabase.co
     SUPABASE_SECRET_KEY=sb_secret_...
+    VAPID_PRIVATE_JWK={...}      (lue seulement par server/notify.mjs)
 Lancé par le service systemd flashcards-pdf (voir server/flashcards-pdf.service).
 """
 import asyncio
@@ -35,6 +40,10 @@ POLL_SECONDS = 300            # vérification de secours si un message Realtime 
 CLAUDE_TIMEOUT = 25 * 60      # une demande ne peut pas bloquer la file plus longtemps
 CLAUDE_MODEL = os.environ.get('FC_WORKER_MODEL', 'opus')
 KEEP_DAYS = 7                 # PDF « à ranger dans le classeur » jamais relus : supprimés après 7 jours
+NOTIFY_SCRIPT = Path(__file__).resolve().parent / 'notify.mjs'
+NOTIFY_LOCK = HOME / '.cache/flashcards-notify/lock'   # même verrou que flashcards-notify.service
+NOTIFY_TIMEOUT = 180
+NOTIFY_DEBOUNCE = 3           # secondes : plusieurs changements de réglages rapprochés = un seul envoi
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s', stream=sys.stdout)
 log = logging.getLogger('pdf-worker')
@@ -220,6 +229,63 @@ def validate(raw):
     return result
 
 
+# ---------- Notifications web (server/notify.mjs) ----------
+_notify_tasks = set()
+
+
+async def _run_notify(label, *args):
+    """Lance notify.mjs ; une erreur est seulement écrite dans le journal, jamais propagée."""
+    try:
+        NOTIFY_LOCK.parent.mkdir(parents=True, exist_ok=True)
+        node = shutil.which('node') or '/usr/bin/node'
+        env = {k: os.environ[k] for k in ('HOME', 'USER', 'LOGNAME', 'LANG', 'PATH', 'TZ') if k in os.environ}
+        proc = await asyncio.create_subprocess_exec(
+            'flock', '-w', '120', str(NOTIFY_LOCK), node, str(NOTIFY_SCRIPT), *args,
+            env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), NOTIFY_TIMEOUT)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            log.warning('Notification %s : abandonnée (plus de %d s)', label, NOTIFY_TIMEOUT)
+            return
+        for line in out.decode(errors='replace').splitlines():
+            if line.strip():
+                log.info('notify %s : %s', label, line[:300])
+        if proc.returncode != 0:
+            log.warning('Notification %s : échec (code %s)', label, proc.returncode)
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        log.warning('Notification %s : échec (%s)', label, e)
+
+
+def notify_soon(label, *args):
+    """En tâche de fond : la file des PDF n'attend pas l'envoi."""
+    t = asyncio.create_task(_run_notify(label, *args))
+    _notify_tasks.add(t)
+    t.add_done_callback(_notify_tasks.discard)
+
+
+_pending_users = {}
+
+
+def config_changed(user_id):
+    """Réglages de notifications modifiés : rappels (confirmation, test) pour ce compte, regroupés."""
+    if not re.fullmatch(r'[0-9a-f-]{36}', str(user_id or '')):
+        return
+    old = _pending_users.get(user_id)
+    if old and not old.done():
+        old.cancel()
+
+    async def later():
+        await asyncio.sleep(NOTIFY_DEBOUNCE)
+        _pending_users.pop(user_id, None)
+        await _run_notify('réglages', 'reminders', '--user', user_id, '--event', 'config')
+
+    _pending_users[user_id] = asyncio.create_task(later())
+
+
 # ---------- Traitement d'une demande ----------
 async def pdf_pages(path):
     try:
@@ -298,6 +364,7 @@ async def process(job):
         result = validate(out.read_text(errors='replace'))
         await update_job(jid, statut='terminé', resultat=result, nb_cartes=len(result['cartes']), finished_at=now_iso(), erreur=None)
         log.info('Demande %s terminée : %d cartes en %.0f s (%s pages)', jid, len(result['cartes']), time.monotonic() - started, pages)
+        notify_soon('demande ' + jid[:8], 'job', jid)
     except RetryLater as e:
         log.warning('Limite Claude atteinte, demande %s remise en attente : %s', jid, e)
         await update_job(jid, statut='en_attente', started_at=None)
@@ -306,10 +373,12 @@ async def process(job):
         keep_pdf = False
         log.warning('Demande %s en erreur : %s', jid, e)
         await update_job(jid, statut='erreur', erreur=str(e), finished_at=now_iso())
+        notify_soon('demande ' + jid[:8], 'job', jid)
     except Exception as e:
         keep_pdf = False
         log.exception('Demande %s : erreur inattendue', jid)
         await update_job(jid, statut='erreur', erreur='Erreur inattendue sur le serveur. Réessaie plus tard.', finished_at=now_iso())
+        notify_soon('demande ' + jid[:8], 'job', jid)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     if not keep_pdf:
@@ -374,7 +443,8 @@ async def realtime():
             async with connect(ws_url, open_timeout=20, ping_interval=None, max_size=2**22) as ws:
                 ref = 1
                 payload = {'config': {'broadcast': {'self': False}, 'presence': {'key': ''}, 'private': False,
-                                      'postgres_changes': [{'event': 'INSERT', 'schema': 'public', 'table': 'pdf_jobs'}]}}
+                                      'postgres_changes': [{'event': 'INSERT', 'schema': 'public', 'table': 'pdf_jobs'},
+                                                           {'event': 'INSERT', 'schema': 'public', 'table': 'notif_events'}]}}
                 if KEY.startswith('eyJ'):
                     payload['access_token'] = KEY
                 await ws.send(json.dumps({'topic': 'realtime:pdf-worker', 'event': 'phx_join', 'payload': payload, 'ref': str(ref), 'join_ref': '1'}))
@@ -393,14 +463,18 @@ async def realtime():
                         ev, p = m.get('event'), m.get('payload') or {}
                         if ev == 'phx_reply' and m.get('ref') == '1':
                             if p.get('status') == 'ok':
-                                log.info('Realtime : à l\'écoute des nouvelles demandes')
+                                log.info('Realtime : à l\'écoute des nouvelles demandes et des réglages de notifications')
                                 delay = 2
                                 wake.set()  # rattrape ce qui serait arrivé pendant la déconnexion
                             else:
                                 log.error('Realtime : abonnement refusé : %s', json.dumps(p)[:300])
                         elif ev == 'postgres_changes':
-                            log.info('Realtime : nouvelle demande reçue')
-                            wake.set()
+                            data = p.get('data') or {}
+                            if data.get('table') == 'notif_events':
+                                config_changed((data.get('record') or {}).get('user_id'))
+                            else:
+                                log.info('Realtime : nouvelle demande reçue')
+                                wake.set()
                         elif ev in ('phx_error', 'phx_close') or (ev == 'system' and p.get('status') == 'error'):
                             log.warning('Realtime : %s %s', ev, json.dumps(p)[:300])
                             if ev != 'system':

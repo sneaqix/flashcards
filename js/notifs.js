@@ -1,19 +1,21 @@
-// Notifications de rappel (Web Push). L'appli enregistre l'abonnement de chaque appareil et les
-// réglages dans notifications/config.json du dépôt privé ; un workflow GitHub Actions de ce dépôt
-// envoie les rappels (tools/notify.mjs). Sur iPhone, il faut ouvrir l'appli depuis l'écran d'accueil.
-import { isConflict } from './github.js?v=20261128213359';
-import { deviceId } from './store.js?v=20261128213359';
-import { $, state, canSync } from './ui.js?v=20261128213359';
+// Notifications web (rappels, cartes générées). L'appli enregistre l'abonnement de chaque appareil et
+// les réglages dans notifications/config.json du compte ; le serveur de la classe envoie les rappels
+// (server/notify.mjs) et prévient quand les cartes d'un PDF sont prêtes.
+// Sur iPhone, il faut ouvrir l'appli depuis l'écran d'accueil.
+import { isConflict } from './github.js?v=20261129004138';
+import { deviceId } from './store.js?v=20261129004138';
+import { $, state, canSync } from './ui.js?v=20261129004138';
 
 const CONFIG = 'notifications/config.json';
-const VAPID = 'notifications/vapid.json';
+// Clé publique VAPID du serveur (la clé privée n'est que sur le serveur).
+const VAPID_PUBLIC = 'BCC-aw28HMS5cpvtJ95vZH3rax-tNv3LnZLiw1n3jJIhsuREabIOTG4M8fOp7VYRQqSi5Vek0Ap_OmeEvF1xE4M';
 const STATE = 'notifications/state.json';
 const DEFAULTS = { revision: { on: true, hour: 18 }, serie: { on: true, hour: 21 } };
 const HOURS = Array.from({ length: 19 }, (_, i) => i + 5); // de 5 h à 23 h
 
 let cfg = null;          // dernière configuration lue (ou modifiée ici)
 let gone = {};           // abonnements expirés signalés par le workflow
-let publicKey = null;
+const publicKey = VAPID_PUBLIC;
 let loading = null;
 let pending = null;      // { settings?, devices: { id: device } } en attente d'écriture
 let saveTimer = null;
@@ -48,14 +50,12 @@ async function load(force = false) {
   if (loading) return loading;
   loading = (async () => {
     const repo = state.config.dataRepo;
-    const [c, v, st] = await Promise.all([
+    const [c, st] = await Promise.all([
       state.gh.getFile(repo, CONFIG),
-      publicKey ? null : state.gh.getFile(repo, VAPID),
       state.gh.getFile(repo, STATE).catch(() => null),
     ]);
     cfg = c ? JSON.parse(c.text) : { devices: {} };
     cfg.devices = cfg.devices || {};
-    if (v) publicKey = JSON.parse(v.text).publicKey;
     gone = st ? (JSON.parse(st.text).gone || {}) : {};
     if (pending) applyPending(cfg);
     return cfg;
@@ -213,14 +213,13 @@ async function enable() {
   if (perm !== 'granted') { await paintDevice(); return; }
   setStatus('Activation…');
   await load();
-  if (!publicKey) { setStatus('Clé de notification absente du dépôt privé (notifications/vapid.json).', 'error'); return; }
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (sub && gone[sub.endpoint] != null) { await sub.unsubscribe(); sub = null; }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(publicKey) });
   queue({ device: { id: deviceId(), value: { name: deviceName(), on: true, sub: sub.toJSON(), t: Date.now() } }, now: true });
   await save();
-  setStatus('Activé. Une notification de confirmation arrive d\'ici une minute ou deux.', 'ok');
+  setStatus('Activé. Une notification de confirmation arrive dans quelques secondes.', 'ok');
   await paintDevice();
 }
 

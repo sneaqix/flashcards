@@ -1,0 +1,26 @@
+# Rappels de révision envoyés par le serveur (server/notify.mjs), lancé par flashcards-notify.timer.
+# Installation : voir flashcards-notify.timer.
+# Journal :      journalctl -u flashcards-notify
+[Unit]
+Description=Flashcards : rappels de révision (notifications web)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=louison
+Group=louison
+WorkingDirectory=/home/louison
+# flock : une seule exécution à la fois (le service flashcards-pdf utilise le même verrou).
+ExecStartPre=/usr/bin/mkdir -p /home/louison/.cache/flashcards-notify
+ExecStart=/usr/bin/flock -w 120 /home/louison/.cache/flashcards-notify/lock /usr/bin/node /home/louison/flashcards/server/notify.mjs reminders --event schedule
+Environment=LANG=fr_FR.UTF-8 TZ=Europe/Paris
+TimeoutStartSec=300
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

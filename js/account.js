@@ -1,7 +1,7 @@
 // Comptes : écran de connexion / inscription, section « Compte » des Réglages,
 // et pages réservées (Notes, Emploi du temps, Notifications) selon le compte.
-import { $, state, setStatus, toast } from './ui.js?v=20261128213359';
-import { SupaStore, readSession, signIn, signUp, signOut, changePassword } from './supa.js?v=20261128213359';
+import { $, state, setStatus, toast } from './ui.js?v=20261129004138';
+import { SupaStore, readSession, signIn, signUp, signOut, changePassword } from './supa.js?v=20261129004138';
 
 const LS_OWNER = 'fc.owner';
 // Données locales propres à un compte : effacées quand un autre compte se connecte sur cet appareil.
@@ -53,9 +53,9 @@ export function applyFeatures() {
   // Page Camarades : comptes administrateurs seulement (jamais en ancien mode GitHub).
   const admin = isSupabase() && hasFeature('admin');
   document.querySelectorAll('a[href="#classe"]').forEach((a) => { a.hidden = !admin; });
-  const notifs = hasFeature('notifs');
+  // Notifications : ouvertes à tous les comptes.
   const np = $('notifPanel');
-  if (np) np.hidden = !notifs;
+  if (np) np.hidden = false;
   // Emploi du temps : bouton pour les comptes qui en ont un ; réglage du jeton Skolengo pour le propriétaire seulement.
   if ($('agEdt')) $('agEdt').hidden = !hasFeature('edt');
   const edtSet = document.querySelector('[data-acc="edt"]');

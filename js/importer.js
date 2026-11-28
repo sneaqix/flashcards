@@ -4,10 +4,10 @@
 import {
   $, state, escapeHtml, typeset, toast, setStatus, plural, newId, showView,
   faceContent, route, canSync, canGenerate, fileToBase64,
-} from './ui.js?v=20261128213359';
-import { updateChapterFile, createChapterFile } from './sync.js?v=20261128213359';
-import { addDocument } from './classeur.js?v=20261128213359';
-import { showChapterCards } from './editor.js?v=20261128213359';
+} from './ui.js?v=20261129004138';
+import { updateChapterFile, createChapterFile } from './sync.js?v=20261129004138';
+import { addDocument } from './classeur.js?v=20261129004138';
+import { showChapterCards } from './editor.js?v=20261129004138';
 
 const MAX_MB = 20;
 const TYPES = ['classique', 'qcm', 'trou', 'saisie'];
@@ -117,6 +117,15 @@ export function openImport() {
   state.editReturn = null;
   renderImport();
   showView('import');
+}
+
+// Clic sur la notification « cartes créées » ou « échec de la génération » (adresse #import) :
+// on relit le statut (la connexion en direct a pu être coupée), puis on ouvre la relecture.
+export async function openFromNotification() {
+  if (state.session || state.assoc || !canGenerate()) return;
+  if (job) await refreshJob();
+  else if (!draft) await restoreImport();
+  openImport();
 }
 
 function fillMatieres() {
@@ -243,6 +252,8 @@ async function generate() {
           dest: $('impDestNew').checked ? 'new' : 'old',
           newName: $('impNewName').value.trim().slice(0, 100),
           chap: $('impChap').value,
+          // Nom du paquet, pour la notification « cartes créées dans le paquet … » envoyée par le serveur.
+          chapNom: ($('impDestNew').checked ? '' : ((state.byId.get($('impChap').value) || {}).nom || '')).slice(0, 100),
           docId: importDocId,
         },
         p_garder_pdf: !importDocId && $('impKeep').checked,

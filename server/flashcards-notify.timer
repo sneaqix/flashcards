@@ -1,0 +1,16 @@
+# Lance flashcards-notify.service à la 17e minute de chaque heure, de 5 h à 23 h (heure de Paris),
+# comme l'ancien workflow GitHub. Persistent=true : un envoi manqué (serveur éteint) est rattrapé au démarrage.
+# Installation : sudo cp server/flashcards-notify.service server/flashcards-notify.timer /etc/systemd/system/
+#                sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-notify.timer
+# Prochains passages : systemctl list-timers flashcards-notify.timer
+[Unit]
+Description=Flashcards : rappels de révision chaque heure
+
+[Timer]
+OnCalendar=*-*-* 05..23:17:00 Europe/Paris
+Persistent=true
+AccuracySec=30s
+Unit=flashcards-notify.service
+
+[Install]
+WantedBy=timers.target

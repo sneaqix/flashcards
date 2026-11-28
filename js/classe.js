@@ -1,8 +1,8 @@
 // Page « Camarades » (compte administrateur) : activité de révision de chaque compte.
 // Les données viennent de la fonction admin_stats de la base (journaux de progression seulement).
-import * as S from './store.js?v=20261128213359';
-import { $, state, escapeHtml, plural } from './ui.js?v=20261128213359';
-import { lastDays, shortDate, fmtMin, barChart } from './stats.js?v=20261128213359';
+import * as S from './store.js?v=20261129004138';
+import { $, state, escapeHtml, plural } from './ui.js?v=20261129004138';
+import { lastDays, shortDate, fmtMin, barChart } from './stats.js?v=20261129004138';
 
 let rows = null;
 

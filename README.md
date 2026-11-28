@@ -15,7 +15,7 @@ Appli web de flashcards pour réviser la prépa TSI, sur PC et téléphone : htt
 - Carnets de français-philo (thème « Les arcanes de la création ») : citations par œuvre (page, citation,
   contexte, justification, triées par page) et résumés des chapitres, un onglet par œuvre.
 - Statistiques détaillées (depuis les Réglages) et réglages par matière.
-- Notifications de rappel (cartes du jour, série) envoyées par GitHub Actions ; sur iPhone, depuis l'appli ajoutée à l'écran d'accueil.
+- Notifications web envoyées par le serveur de la classe : rappels (cartes du jour, série) et « cartes générées » à la fin d'un import de PDF ; sur iPhone, depuis l'appli ajoutée à l'écran d'accueil.
 - Sept chartes graphiques au choix (Cahier, Tableau, Épuré, Bibliothèque, Néo-brutal, Pastel, Terminal), chacune en clair et en sombre.
 - Planificateur d'examen : pour chaque DS ou colle du calendrier avec ses chapitres, une dose quotidienne de cartes s'ajoute à la révision du jour (tout découvert avant les 3 derniers jours, puis tout revu une dernière fois).
 - Import et export de paquets Anki (.apkg), images et textes à trous compris (Réglages › Paquets Anki).
@@ -47,7 +47,9 @@ vendor/               JSZip, sql.js et fzstd (lecture et écriture des paquets A
 js/agenda.js          onglet Calendrier (stocké dans agenda.json du dépôt privé)
 js/notifs.js          réglages des notifications et abonnement de l'appareil
 sw.js                 service worker : affiche les notifications reçues
-tools/notify.mjs      calcul et envoi des rappels (lancé par le workflow du dépôt privé)
+tools/reminders.mjs   calcul et envoi des rappels d'un compte (partagé par les deux scripts ci-dessous)
+server/notify.mjs     envoi des notifications par le serveur (rappels, cartes générées)
+tools/notify.mjs      ancien envoi par le workflow du dépôt privé (lancement manuel seulement)
 tools/webpush.mjs     envoi Web Push (chiffrement RFC 8291, VAPID) sans dépendance
 tools/bump_version.py numéro de version anti-cache, à lancer avant chaque publication
 decks/index.json      liste des matières et de leurs chapitres
@@ -121,14 +123,41 @@ Chaque cours importé pour générer des cartes y est rangé automatiquement, da
 
 ## Notifications
 
-Le dépôt privé contient `.github/workflows/notify.yml`, qui lance `tools/notify.mjs` de ce dépôt à la 17e minute
-de chaque heure (de 5 h à 23 h), et dès que les réglages changent. Fichiers du dépôt privé :
+Envoyées par le serveur de la classe, pour tous les comptes, avec les mêmes abonnements et la même clé VAPID :
+
+- **rappels** (révision, série) : `flashcards-notify.timer` lance `server/notify.mjs reminders` à la 17e minute
+  de chaque heure, de 5 h à 23 h (heure de Paris). `Persistent=true` : un passage manqué (serveur éteint) est
+  rattrapé au démarrage ; un rappel est envoyé jusqu'à 3 h après l'heure choisie ;
+- **confirmation** d'un nouvel abonnement : la base ajoute une ligne à `notif_events` quand un compte modifie
+  `notifications/config.json` ; `pdf-worker.py` la reçoit (Realtime) et lance `server/notify.mjs reminders --user` ;
+- **cartes générées** / **échec de la génération** : `pdf-worker.py` lance `server/notify.mjs job <id>` à la fin
+  de chaque demande. Un clic ouvre la relecture (`#import`). Un échec d'envoi n'est que noté dans le journal.
+
+Documents de chaque compte (table `docs`) :
 
 ```
 notifications/config.json   réglages (heures des rappels) et abonnement de chaque appareil, écrits par l'appli
-notifications/vapid.json    clés VAPID (la clé privée sert au workflow)
-notifications/state.json    rappels déjà envoyés aujourd'hui, abonnements expirés (écrit par le workflow)
+notifications/state.json    rappels déjà envoyés aujourd'hui, abonnements expirés (écrit par le serveur)
 ```
 
+Un abonnement expiré (réponse 404 ou 410) est retiré de `config.json`. La clé publique VAPID est dans
+`js/notifs.js` ; la clé privée seulement dans `~/.config/flashcards-worker/.env` (chmod 600) :
+
+```
+VAPID_PRIVATE_JWK={"kty":"EC","crv":"P-256","x":"...","y":"...","d":"..."}
+```
+
+```
+tools/supabase-notifs.sql        table notif_events et son déclencheur (à lancer dans le SQL Editor)
+server/notify.mjs                reminders | job <id> | test <identifiant> | pubkey   (--dry : sans rien envoyer)
+server/flashcards-notify.service exécution des rappels (flock : une seule à la fois)
+server/flashcards-notify.timer   chaque heure à la 17e minute
+```
+
+- Installation : `sudo apt install nodejs`, puis
+  `sudo cp server/flashcards-notify.service server/flashcards-notify.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-notify.timer`.
+- Journal : `journalctl -u flashcards-notify` (rappels) et `journalctl -u flashcards-pdf` (confirmations, cartes générées).
+- Essai sans envoi : `node server/notify.mjs reminders --dry` ; test sur un compte : `node server/notify.mjs test <identifiant>`.
+
 Sur iPhone (iOS 16.4 ou plus) : Safari → Partager → Sur l'écran d'accueil, ouvrir l'appli depuis l'icône,
-recoller le jeton GitHub, puis Réglages → Notifications → Activer.
+se reconnecter, puis Réglages → Notifications → Activer.
