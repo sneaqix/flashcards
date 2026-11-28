@@ -16,6 +16,7 @@ ExecStartPre=/usr/bin/mkdir -p /home/louison/.cache/flashcards-notify
 ExecStart=/usr/bin/flock -w 120 /home/louison/.cache/flashcards-notify/lock /usr/bin/node /home/louison/flashcards/server/notify.mjs reminders --event schedule
 Environment=LANG=fr_FR.UTF-8 TZ=Europe/Paris
 TimeoutStartSec=300
+SyslogIdentifier=flashcards-notify
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
