@@ -125,8 +125,8 @@ Chaque cours importé pour générer des cartes y est rangé automatiquement, da
 
 Envoyées par le serveur de la classe, pour tous les comptes, avec les mêmes abonnements et la même clé VAPID :
 
-- **rappels** (révision, série) : `flashcards-notify.timer` lance `server/notify.mjs reminders` à la 17e minute
-  de chaque heure, de 5 h à 23 h (heure de Paris). `Persistent=true` : un passage manqué (serveur éteint) est
+- **rappels** (révision, série) : `flashcards-notify.timer` lance `server/notify.mjs reminders` à chaque heure
+  pile, de 5 h à 23 h (heure de Paris). `Persistent=true` : un passage manqué (serveur éteint) est
   rattrapé au démarrage ; un rappel est envoyé jusqu'à 3 h après l'heure choisie ;
 - **confirmation** d'un nouvel abonnement : la base ajoute une ligne à `notif_events` quand un compte modifie
   `notifications/config.json` ; `pdf-worker.py` la reçoit (Realtime) et lance `server/notify.mjs reminders --user` ;
@@ -151,7 +151,7 @@ VAPID_PRIVATE_JWK={"kty":"EC","crv":"P-256","x":"...","y":"...","d":"..."}
 tools/supabase-notifs.sql        table notif_events et son déclencheur (à lancer dans le SQL Editor)
 server/notify.mjs                reminders | job <id> | test <identifiant> | pubkey   (--dry : sans rien envoyer)
 server/flashcards-notify.service exécution des rappels (flock : une seule à la fois)
-server/flashcards-notify.timer   chaque heure à la 17e minute
+server/flashcards-notify.timer   chaque heure pile, de 5 h à 23 h
 ```
 
 - Installation : `sudo apt install nodejs`, puis

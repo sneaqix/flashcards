@@ -4,10 +4,10 @@
 import {
   $, state, escapeHtml, typeset, toast, setStatus, plural, newId, showView,
   faceContent, route, canSync, canGenerate, fileToBase64,
-} from './ui.js?v=20261129004138';
-import { updateChapterFile, createChapterFile } from './sync.js?v=20261129004138';
-import { addDocument } from './classeur.js?v=20261129004138';
-import { showChapterCards } from './editor.js?v=20261129004138';
+} from './ui.js?v=20261129005026';
+import { updateChapterFile, createChapterFile } from './sync.js?v=20261129005026';
+import { addDocument } from './classeur.js?v=20261129005026';
+import { showChapterCards } from './editor.js?v=20261129005026';
 
 const MAX_MB = 20;
 const TYPES = ['classique', 'qcm', 'trou', 'saisie'];
