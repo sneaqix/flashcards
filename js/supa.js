@@ -1,7 +1,7 @@
 // Comptes et données sur Supabase (sans bibliothèque : appels directs à son API).
 // SupaStore imite l'objet GitHub (getFile, putFile, getBinary, deleteFile) : le reste de l'appli
 // lit et écrit ses « fichiers » JSON de la même façon, mais dans la table docs du compte connecté.
-import { GitHubError } from './github.js?v=20261112135907';
+import { GitHubError } from './github.js?v=20261128213359';
 
 export const SUPABASE_URL = 'https://nqrnqpoklbcfncyxagcz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_filQAlr3dYL3jmKZ3UlrGQ_H2FdZGUF';
@@ -175,5 +175,70 @@ export class SupaStore {
   // Adresse publique d'une image de carte.
   imageUrl(path) {
     return SUPABASE_URL + '/storage/v1/object/public/images/' + this.userId + '/' + enc(path);
+  }
+
+  // ---------- Génération de cartes par le serveur (table pdf_jobs, bucket pdf-imports) ----------
+  // Envoie le PDF ; renvoie son chemin dans le bucket. Le quota et la taille sont vérifiés par Supabase.
+  async uploadImportPdf(blob) {
+    const path = this.userId + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.pdf';
+    try {
+      await call('POST', '/storage/v1/object/pdf-imports/' + path, {
+        token: await this.token(), body: blob, headers: { 'Content-Type': 'application/pdf' },
+      });
+    } catch (e) {
+      if (/row-level security|Unauthorized/i.test(e.message)) throw new Error('Limite atteinte : 3 PDF par jour, et 3 au plus en attente. Réessaie demain.');
+      if (/too large|exceeded/i.test(e.message)) throw new Error('Ce PDF dépasse 20 Mo : découpe-le en plusieurs parties.');
+      throw e;
+    }
+    return path;
+  }
+  async getImportPdf(path) {
+    const res = await call('GET', '/storage/v1/object/authenticated/pdf-imports/' + enc(path), { token: await this.token(), raw: true });
+    return res.arrayBuffer();
+  }
+  async deleteImportPdf(path) {
+    try { await call('DELETE', '/storage/v1/object/pdf-imports/' + enc(path), { token: await this.token() }); } catch (e) { /* déjà supprimé */ }
+  }
+  async getJob(id) {
+    const rows = await call('GET', '/rest/v1/pdf_jobs?select=*&id=eq.' + encodeURIComponent(id), { token: await this.token() });
+    return rows && rows[0] ? rows[0] : null;
+  }
+  // Dernière demande dont la relecture n'est pas terminée (sur n'importe quel appareil).
+  async openJob() {
+    const rows = await call('GET', '/rest/v1/pdf_jobs?select=*&relu_at=is.null&order=created_at.desc&limit=1', { token: await this.token() });
+    return rows && rows[0] ? rows[0] : null;
+  }
+
+  // Suit les changements d'une demande avec Supabase Realtime (WebSocket, règles RLS appliquées).
+  // onChange() est appelé à chaque modification ; renvoie une fonction qui arrête le suivi.
+  watchJob(id, onChange) {
+    let ws = null, hb = null, stopped = false, retry = 2000, ref = 0;
+    const open = async () => {
+      if (stopped) return;
+      let token;
+      try { token = await this.token(); } catch (e) { setTimeout(open, retry); return; }
+      ws = new WebSocket(SUPABASE_URL.replace('https://', 'wss://') + '/realtime/v1/websocket?vsn=1.0.0&apikey=' + encodeURIComponent(SUPABASE_KEY));
+      ws.onopen = () => {
+        retry = 2000;
+        ws.send(JSON.stringify({
+          topic: 'realtime:pdf-job-' + id, event: 'phx_join', ref: String(++ref), join_ref: '1',
+          payload: { config: { broadcast: { self: false }, presence: { key: '' }, private: false,
+            postgres_changes: [{ event: 'UPDATE', schema: 'public', table: 'pdf_jobs', filter: 'id=eq.' + id }] }, access_token: token },
+        }));
+        hb = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++ref) })); }, 25000);
+        onChange(); // rattrape ce qui a pu changer avant l'abonnement
+      };
+      ws.onmessage = (m) => {
+        let msg;
+        try { msg = JSON.parse(m.data); } catch (e) { return; }
+        if (msg.event === 'postgres_changes') onChange();
+      };
+      ws.onclose = () => {
+        clearInterval(hb);
+        if (!stopped) { setTimeout(open, retry); retry = Math.min(retry * 2, 60000); }
+      };
+    };
+    open();
+    return () => { stopped = true; clearInterval(hb); if (ws) try { ws.close(); } catch (e) { /* déjà fermé */ } };
   }
 }

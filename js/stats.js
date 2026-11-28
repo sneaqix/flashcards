@@ -1,7 +1,7 @@
 // Onglet Statistiques.
-import * as S from './store.js?v=20261112135907';
-import { $, state, escapeHtml, plural, activeChapters, typeset, faceContent } from './ui.js?v=20261112135907';
-import { openFromElsewhere } from './editor.js?v=20261112135907';
+import * as S from './store.js?v=20261128213359';
+import { $, state, escapeHtml, plural, activeChapters, typeset, faceContent } from './ui.js?v=20261128213359';
+import { openFromElsewhere } from './editor.js?v=20261128213359';
 
 const W = 360; // largeur logique des graphiques (ils s'adaptent à l'écran)
 

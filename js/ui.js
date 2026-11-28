@@ -1,5 +1,5 @@
 // État partagé de l'appli et petits outils d'affichage.
-import * as S from './store.js?v=20261112135907';
+import * as S from './store.js?v=20261128213359';
 
 export const $ = (id) => document.getElementById(id);
 export const TABS = ['reviser', 'bachotage', 'cartes', 'classeur', 'calendrier', 'stats', 'notes', 'classe', 'parametres'];
@@ -83,7 +83,19 @@ export function activeChapters() {
 // Compte Supabase : tout passe par lui ; sinon, ancien mode avec les dépôts GitHub.
 export function canSync() { return !!(state.gh && (state.gh.kind === 'supabase' || state.config.dataRepo)); }
 export function canEdit() { return !!(state.gh && (state.gh.kind === 'supabase' || state.config.contentRepo)); }
+// Génération de cartes depuis un PDF : faite par le serveur de la classe, réservée aux comptes.
+export function canGenerate() { return !!(state.gh && state.gh.kind === 'supabase'); }
 export function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+// Contenu d'un fichier (File ou Blob) en base64.
+export function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = () => reject(new Error('Impossible de lire le fichier.'));
+    r.readAsDataURL(file);
+  });
+}
 
 // Texte à trous : « Venice suffers from {{overtourism::surtourisme}}. »
 // Renvoie les morceaux [{ text }] et [{ answer, hint }] dans l'ordre.

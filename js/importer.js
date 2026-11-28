@@ -1,31 +1,31 @@
-// Import d'un cours en PDF : génération des cartes par Gemini, relecture, puis ajout dans un chapitre.
-import * as G from './gemini.js?v=20261112135907';
+// Import d'un cours en PDF : le PDF est envoyé au serveur de la classe, où Claude génère les cartes
+// (file d'attente dans la table pdf_jobs, voir server/pdf-worker.py). Le statut est suivi en direct ;
+// les cartes générées sont ensuite relues ici avant d'être ajoutées à un chapitre.
 import {
-  $, state, escapeHtml, renderFace, typeset, toast, setStatus, plural, canEdit, newId, showView,
-  faceContent, route, canSync,
-} from './ui.js?v=20261112135907';
-import { updateChapterFile, createChapterFile } from './sync.js?v=20261112135907';
-import { addDocument } from './classeur.js?v=20261112135907';
-import { showChapterCards } from './editor.js?v=20261112135907';
+  $, state, escapeHtml, typeset, toast, setStatus, plural, newId, showView,
+  faceContent, route, canSync, canGenerate, fileToBase64,
+} from './ui.js?v=20261128213359';
+import { updateChapterFile, createChapterFile } from './sync.js?v=20261128213359';
+import { addDocument } from './classeur.js?v=20261128213359';
+import { showChapterCards } from './editor.js?v=20261128213359';
 
-const MAX_MB = 30;
+const MAX_MB = 20;
 const TYPES = ['classique', 'qcm', 'trou', 'saisie'];
 const FOCUS = ['definitions', 'formules', 'methodes', 'pieges'];
 const TYPE_NAMES = { classique: 'Classique', qcm: 'QCM', trou: 'Texte à trous', saisie: 'Réponse à taper' };
 
 let pdfFile = null;
-let draft = null;     // { titre, fileName, mat, dest, newName, chap, cards: [{ keep, card }] }
-let abort = null;
-let running = false;  // génération en cours
-let hiddenDuring = false; // la page a été quittée pendant la génération
-let userCancel = false;
-let pendingJob = null;
-let importDocId = null; // document du classeur utilisé pour l'import (pas besoin de le ranger à nouveau) // génération interrompue, à relancer au retour sur la page
-let wakeLock = null;
+// Relecture : { titre, fileName, mat, dest, newName, chap, docId, jobId, pdfPath, cards: [{ keep, card }] }
+let draft = null;
+let job = null;           // demande en attente ou en cours sur le serveur (ligne de pdf_jobs)
+let stopWatch = null;     // arrête le suivi en direct
+let pollTimer = null;
+let sending = false;      // envoi du PDF en cours
+let quotaLeft = null;     // envois restants aujourd'hui (999 : illimité)
+let importDocId = null;   // document du classeur utilisé pour l'import (déjà rangé)
 
 // ---------- Conservation sur l'appareil ----------
-// La relecture en cours est gardée dans le stockage local ; la génération en attente (avec le PDF,
-// trop gros pour le stockage local) est gardée dans IndexedDB.
+// La relecture en cours est gardée dans le stockage local (les modifications de l'élève avec).
 const LS_DRAFT = 'fc.importDraft';
 function saveDraft() {
   try {
@@ -40,38 +40,39 @@ function loadDraft() {
 let draftTimer;
 function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 400); }
 
-function idb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('fc-import', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('kv');
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+// ---------- Conversion des cartes générées ----------
+// Répare les commandes LaTeX abîmées quand un antislash n'a pas été doublé dans le JSON :
+// « \frac » devient un saut de page + « rac », « \theta » une tabulation + « heta », etc.
+function repairLatex(text) {
+  return String(text || '')
+    .replace(/\f/g, '\\f')
+    .replace(/\u0008/g, '\\b')
+    .replace(/\t(?=[a-zA-Z])/g, '\\t')
+    .replace(/\r(?=[a-zA-Z])/g, '\\r')
+    .replace(/\n(?=(?:eq|abla|ot|ewline|mid|subseteq|exists|parallel|eg|olimits|ormalsize)(?![a-zA-Z]))/g, '\\n');
 }
-async function jobStore(mode, fn) {
-  const db = await idb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('kv', mode);
-    const req = fn(tx.objectStore('kv'));
-    tx.oncomplete = () => { db.close(); resolve(req && req.result); };
-    tx.onerror = () => { db.close(); reject(tx.error); };
-  });
-}
-const saveJob = (job) => jobStore('readwrite', (st) => st.put(job, 'job')).catch(() => {});
-const loadJob = () => jobStore('readonly', (st) => st.get('job')).catch(() => null);
-const clearJob = () => jobStore('readwrite', (st) => st.delete('job')).catch(() => {});
-// PDF de la relecture en cours, rangé dans le classeur au moment de l'ajout des cartes.
-const saveDraftPdf = (p) => jobStore('readwrite', (st) => st.put(p, 'draftPdf')).catch(() => {});
-const loadDraftPdf = () => jobStore('readonly', (st) => st.get('draftPdf')).catch(() => null);
-const clearDraftPdf = () => jobStore('readwrite', (st) => st.delete('draftPdf')).catch(() => {});
 
-// ---------- Écran allumé pendant la génération ----------
-async function keepAwake() {
-  try { if (navigator.wakeLock && !wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { wakeLock = null; }
-}
-function releaseAwake() {
-  try { if (wakeLock) wakeLock.release(); } catch (e) { /* déjà libéré */ }
-  wakeLock = null;
+// Convertit une carte générée ({ type, question, reponse, attendu, mauvaises_reponses }) au format des chapitres.
+function toDeckCard(g, id) {
+  const q = repairLatex(g.question).trim();
+  const r = repairLatex(g.reponse).trim();
+  const attendu = repairLatex(g.attendu).trim();
+  const card = { id, q, r };
+  if (g.type === 'qcm') {
+    const wrong = (g.mauvaises_reponses || []).map((x) => repairLatex(x).trim()).filter((x) => x && x !== attendu);
+    card.mode = 'qcm';
+    if (attendu) card.attendu = attendu;
+    if (wrong.length) card.choix = wrong.slice(0, 5);
+  } else if (g.type === 'trou' && /\{\{.+?\}\}/.test(q)) {
+    card.mode = 'trou';
+  } else if (g.type === 'saisie' && attendu) {
+    card.mode = 'saisie';
+    card.attendu = attendu;
+  } else if (attendu) {
+    card.attendu = attendu;
+  }
+  if (!card.r && card.mode !== 'trou') card.r = attendu || '';
+  return card;
 }
 
 // Bandeau de l'onglet Cartes quand une relecture ou une génération attend.
@@ -82,8 +83,8 @@ export function updateImportBanner() {
     const kept = draft.cards.filter((c) => c.keep).length;
     $('impPendingText').textContent = 'Relecture en attente : ' + plural(draft.cards.length, 'carte générée', 'cartes générées') + ' depuis « ' + draft.fileName + ' » (' + kept + ' gardée' + (kept > 1 ? 's' : '') + ').';
     box.hidden = false;
-  } else if (running || pendingJob) {
-    $('impPendingText').textContent = 'Génération en cours depuis « ' + ((pendingJob && pendingJob.fileName) || (pdfFile && pdfFile.name) || 'ton PDF') + ' ».';
+  } else if (job) {
+    $('impPendingText').textContent = (job.statut === 'en_cours' ? 'Génération en cours' : 'Génération en attente') + ' depuis « ' + job.nom_fichier + ' ».';
     box.hidden = false;
   } else {
     box.hidden = true;
@@ -93,11 +94,12 @@ export function updateImportBanner() {
 // Ouvre l'import avec un document du classeur déjà choisi.
 export function openImportWithDoc(doc, file) {
   openImport();
-  if (draft || running || pendingJob) { toast('Termine d\'abord l\'import en cours.'); return; }
+  if (draft || job) { toast('Termine d\'abord l\'import en cours.'); return; }
   pdfFile = file;
   importDocId = doc.id;
   $('impFileName').textContent = doc.nom + ' (classeur)';
   $('impPick').textContent = 'Changer de PDF';
+  $('impKeepBox').hidden = true;
   const ch = state.byId.get(doc.chapId);
   if (ch) {
     $('impMat').value = ch.matiere;
@@ -139,17 +141,16 @@ function updateDest() {
 }
 
 function renderImport() {
-  const key = state.config.geminiKey;
-  const problems = [];
-  if (!key) problems.push('ta clé API Gemini');
-  if (!canEdit()) problems.push('ton jeton GitHub');
-  $('impLocked').hidden = !problems.length;
-  $('impLockedText').textContent = 'Pour générer des cartes, renseigne ' + problems.join(' et ') + ' dans les réglages.';
+  $('impLocked').hidden = canGenerate();
+  $('impLockedText').textContent = 'Pour générer des cartes, connecte-toi à ton compte (onglet Réglages).';
+  $('impKeepBox').hidden = !!importDocId;
   fillMatieres();
   if (draft) restoreDest();
-  showStep(draft ? 'review' : running || pendingJob ? 'wait' : 'setup');
+  showStep(draft ? 'review' : job ? 'wait' : 'setup');
   if (draft) renderReview();
+  if (job) renderWait();
   updateGenerate();
+  refreshQuota();
 }
 
 // Remet les choix de destination enregistrés avec la relecture.
@@ -181,8 +182,23 @@ function selected(prefix, list) {
   return list.filter((x) => $(prefix + x).checked);
 }
 function updateGenerate() {
-  const ok = pdfFile && state.config.geminiKey && canEdit() && selected('impT-', TYPES).length && selected('impF-', FOCUS).length;
+  const ok = pdfFile && canGenerate() && !sending && !job && quotaLeft !== 0 && selected('impT-', TYPES).length && selected('impF-', FOCUS).length;
   $('impGo').disabled = !ok;
+}
+
+// Envois restants aujourd'hui (le quota est vérifié par Supabase ; ceci ne sert qu'à l'affichage).
+async function refreshQuota() {
+  if (!canGenerate()) { $('impQuota').textContent = ''; return; }
+  try {
+    quotaLeft = await state.gh.rpc('pdf_quota_restant');
+    $('impQuota').textContent = quotaLeft >= 999 ? 'Envois illimités pour ton compte.'
+      : quotaLeft ? 'Il te reste ' + plural(quotaLeft, 'envoi', 'envois') + ' aujourd\'hui (3 par jour).'
+      : 'Tu as utilisé tes 3 envois du jour : réessaie demain.';
+  } catch (e) {
+    quotaLeft = null;
+    $('impQuota').textContent = '';
+  }
+  updateGenerate();
 }
 
 function pickPdf(input) {
@@ -193,119 +209,184 @@ function pickPdf(input) {
   if (f.size > MAX_MB * 1024 * 1024) { setStatus('impStatus', 'Ce PDF dépasse ' + MAX_MB + ' Mo : découpe-le en plusieurs parties.', 'error'); return; }
   pdfFile = f;
   importDocId = null;
+  $('impKeepBox').hidden = false;
   $('impFileName').textContent = f.name + ' · ' + (f.size / 1048576).toFixed(1).replace('.', ',') + ' Mo';
   $('impPick').textContent = 'Changer de PDF';
-  if (!$('impNewName').value) $('impNewName').placeholder = 'Par défaut : titre proposé par Gemini';
   setStatus('impStatus', '');
   updateGenerate();
 }
 
+// ---------- Envoi au serveur et suivi de la demande ----------
 async function generate() {
-  if (!pdfFile || running) return;
+  if (!pdfFile || sending || job || !canGenerate()) return;
+  sending = true;
+  updateGenerate();
+  const file = pdfFile;
   const mat = state.matieres.find((m) => m.id === $('impMat').value);
-  let pdfBase64;
-  try { pdfBase64 = await G.fileToBase64(pdfFile); } catch (e) { setStatus('impStatus', e.message, 'error'); return; }
-  const job = {
-    fileName: pdfFile.name, pdfBase64,
-    count: Number($('impCount').value) || 0,
-    types: selected('impT-', TYPES),
-    focus: selected('impF-', FOCUS),
-    matiereNom: mat ? mat.nom : '',
-    consignes: $('impConsignes').value.trim(),
-    mat: $('impMat').value,
-    dest: $('impDestNew').checked ? 'new' : 'old',
-    newName: $('impNewName').value.trim(),
-    chap: $('impChap').value,
-    docId: importDocId,
-    size: pdfFile.size,
-  };
-  await saveJob(job); // permet de reprendre même si la page est fermée
-  runJob(job);
+  setStatus('impStatus', 'Envoi du PDF…');
+  try {
+    const path = await state.gh.uploadImportPdf(new Blob([file], { type: 'application/pdf' }));
+    let id;
+    try {
+      id = await state.gh.rpc('request_pdf_job', {
+        p_fichier: path,
+        p_nom: file.name,
+        p_options: {
+          count: Number($('impCount').value) || 0,
+          types: selected('impT-', TYPES),
+          focus: selected('impF-', FOCUS),
+          matiere: mat ? mat.nom : '',
+          consignes: $('impConsignes').value.trim().slice(0, 1500),
+        },
+        p_destination: {
+          mat: $('impMat').value,
+          dest: $('impDestNew').checked ? 'new' : 'old',
+          newName: $('impNewName').value.trim().slice(0, 100),
+          chap: $('impChap').value,
+          docId: importDocId,
+        },
+        p_garder_pdf: !importDocId && $('impKeep').checked,
+      });
+    } catch (e) {
+      state.gh.deleteImportPdf(path); // demande refusée : le PDF envoyé ne sert à rien
+      throw e;
+    }
+    pdfFile = null;
+    importDocId = null;
+    resetSetup();
+    follow({ id, statut: 'en_attente', nom_fichier: file.name, fichier: path });
+  } catch (e) {
+    setStatus('impStatus', 'Échec de l\'envoi : ' + e.message, 'error');
+  } finally {
+    sending = false;
+    updateGenerate();
+    refreshQuota();
+  }
 }
 
-async function runJob(job) {
-  if (running) return;
-  running = true;
-  hiddenDuring = document.visibilityState === 'hidden';
-  userCancel = false;
-  pendingJob = null;
+// Suit une demande : en direct (Realtime) et, par sécurité, toutes les 30 secondes.
+function follow(j) {
+  stopFollow();
+  job = j;
+  if (!$('view-import').hidden) { showStep('wait'); renderWait(); }
   updateImportBanner();
-  showStep('wait');
-  $('impWaitText').textContent = 'Gemini lit « ' + job.fileName + ' » et prépare les cartes. Cela prend en général entre 30 secondes et 2 minutes. Reste sur cette page : l\'écran restera allumé.';
-  keepAwake();
-  abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 240000);
+  stopWatch = state.gh.watchJob(j.id, refreshJob);
+  pollTimer = setInterval(refreshJob, 30000);
+}
+function stopFollow() {
+  if (stopWatch) stopWatch();
+  stopWatch = null;
+  clearInterval(pollTimer);
+  pollTimer = null;
+}
+
+let refreshing = false;
+async function refreshJob() {
+  if (!job || refreshing) return;
+  refreshing = true;
   try {
-    const res = await G.generateCards({
-      key: state.config.geminiKey,
-      model: state.config.geminiModel || G.DEFAULT_MODEL,
-      pdfBase64: job.pdfBase64,
-      count: job.count, types: job.types, focus: job.focus,
-      matiere: job.matiereNom, consignes: job.consignes,
-      signal: abort.signal,
-    });
-    const cards = res.cartes.map((g) => G.toDeckCard(g, newId())).filter((c) => c.q);
-    if (!cards.length) throw new G.GeminiError('Gemini n\'a proposé aucune carte exploitable. Réessaie avec d\'autres consignes.', 200);
-    const titre = String(res.titre || '').trim();
-    draft = {
-      titre, fileName: job.fileName, mat: job.mat, dest: job.dest, chap: job.chap,
-      newName: job.newName || titre,
-      docId: job.docId || null,
-      cards: cards.map((card) => ({ keep: true, card })),
-    };
-    saveDraft();
-    if (!job.docId) await saveDraftPdf({ base64: job.pdfBase64, size: job.size || Math.round(job.pdfBase64.length * 0.75), fileName: job.fileName });
-    clearJob();
-    pdfFile = null;
-    if (!$('view-import').hidden) {
-      restoreDest();
-      showStep('review');
-      renderReview();
-    } else {
-      toast('Cartes générées : ouvre l\'import pour les relire.');
-    }
+    const j = await state.gh.getJob(job.id);
+    if (!j) { stopFollow(); job = null; showStep('setup'); return; }
+    if (j.statut === 'terminé') { stopFollow(); job = null; jobDone(j); return; }
+    if (j.statut === 'erreur') { stopFollow(); job = null; jobFailed(j); return; }
+    j.position = j.statut === 'en_attente' ? await state.gh.rpc('pdf_queue_position', { p_id: j.id }).catch(() => null) : null;
+    job = j;
+    renderWait();
   } catch (e) {
-    // Interrompue parce que la page a été quittée (iPhone) : on relancera au retour.
-    const interrupted = !userCancel && (hiddenDuring || document.visibilityState === 'hidden') && !(e instanceof G.GeminiError && e.status);
-    if (interrupted) {
-      pendingJob = job;
-      showStep('wait');
-      $('impWaitText').textContent = 'La génération a été interrompue parce que tu as quitté la page. Elle reprend automatiquement.';
-      if (document.visibilityState === 'visible') setTimeout(resumeIfPending, 500);
-    } else {
-      clearJob();
-      showStep('setup');
-      setStatus('impStatus', userCancel ? 'Génération annulée.' : e.message, userCancel ? '' : 'error');
-    }
+    console.warn('Suivi de la demande impossible', e);
   } finally {
-    clearTimeout(timer);
-    abort = null;
-    running = false;
-    if (!pendingJob) releaseAwake();
+    refreshing = false;
     updateImportBanner();
   }
 }
 
-async function resumeIfPending() {
-  if (running) return;
-  const job = pendingJob || await loadJob();
-  if (!job || !job.pdfBase64) return;
-  pendingJob = job;
-  if (!state.config.geminiKey) return;
-  if ($('view-import').hidden && !state.session && !state.assoc) openImport();
-  runJob(job);
+function renderWait() {
+  if (!job) return;
+  const waiting = job.statut === 'en_attente';
+  $('impWaitTitle').textContent = waiting ? 'En attente' : 'Génération en cours';
+  let text;
+  if (waiting) {
+    text = job.position ? 'Ta demande est dans la file : ' + plural(job.position, 'demande de la classe passe', 'demandes de la classe passent') + ' avant la tienne. '
+      : 'Ta demande va commencer. ';
+  } else {
+    text = 'Claude lit « ' + job.nom_fichier + ' » et prépare les cartes en vérifiant chaque formule. Cela prend en général de 1 à 5 minutes selon la longueur du cours. ';
+  }
+  $('impWaitText').textContent = text + 'Tu peux quitter la page ou fermer l\'appli : les cartes t\'attendront ici.';
+  $('impCancel').hidden = !waiting;
 }
 
-// À l'ouverture de l'appli : reprend une relecture ou une génération laissée en plan.
+// Cartes générées : préparation de la relecture.
+function jobDone(j) {
+  const res = j.resultat || { cartes: [] };
+  const d = j.destination || {};
+  const titre = String(res.titre || '').trim();
+  const cards = (res.cartes || []).map((g) => toDeckCard(g, newId())).filter((c) => c.q);
+  draft = {
+    titre, fileName: j.nom_fichier, mat: d.mat, dest: d.dest, chap: d.chap,
+    newName: d.newName || titre, docId: d.docId || null,
+    jobId: j.id, pdfPath: j.garder_pdf ? j.fichier : null,
+    cards: cards.map((card) => ({ keep: true, card })),
+  };
+  saveDraft();
+  if (!$('view-import').hidden) {
+    restoreDest();
+    showStep('review');
+    renderReview();
+  } else {
+    toast(plural(cards.length, 'carte générée', 'cartes générées') + ' depuis « ' + j.nom_fichier + ' » : ouvre l\'import pour les relire.');
+  }
+}
+
+function jobFailed(j) {
+  const msg = 'La génération depuis « ' + j.nom_fichier + ' » a échoué : ' + (j.erreur || 'erreur inconnue');
+  state.gh.rpc('close_pdf_job', { p_id: j.id }).catch(() => {});
+  showStep('setup');
+  setStatus('impStatus', msg, 'error');
+  if ($('view-import').hidden) toast(msg);
+  updateGenerate();
+}
+
+async function cancelJob() {
+  if (!job) return;
+  $('impCancel').disabled = true;
+  try {
+    const ok = await state.gh.rpc('cancel_pdf_job', { p_id: job.id });
+    if (!ok) { toast('La génération a déjà commencé : elle ne peut plus être annulée.'); refreshJob(); return; }
+    if (job.fichier) state.gh.deleteImportPdf(job.fichier);
+    stopFollow();
+    job = null;
+    showStep('setup');
+    setStatus('impStatus', 'Demande annulée.');
+    updateImportBanner();
+    updateGenerate();
+  } catch (e) {
+    toast('Annulation impossible : ' + e.message);
+  } finally {
+    $('impCancel').disabled = false;
+  }
+}
+
+// À l'ouverture de l'appli : reprend une relecture, ou une demande envoyée depuis cet appareil ou un autre.
 export async function restoreImport() {
   draft = loadDraft();
   updateImportBanner();
-  if (draft) return;
-  const job = await loadJob();
-  if (job && job.pdfBase64) {
-    pendingJob = job;
+  if ($('importBtn')) $('importBtn').hidden = !canGenerate();
+  if (!canGenerate()) return;
+  try {
+    if (draft && draft.jobId) {
+      const j = await state.gh.getJob(draft.jobId);
+      if (!j || j.relu_at) { draft = null; saveDraft(); } // relue entre-temps sur un autre appareil
+    }
+    if (draft) return;
+    const j = await state.gh.openJob();
+    if (!j) return;
+    if (j.statut === 'terminé') jobDone(j);
+    else if (j.statut === 'erreur') jobFailed(j);
+    else follow(j);
+  } catch (e) {
+    console.warn('Demande de génération non relue', e);
+  } finally {
     updateImportBanner();
-    resumeIfPending();
   }
 }
 
@@ -413,6 +494,14 @@ function cardIsValid(card) {
   return !!(card.r || card.attendu);
 }
 
+
+// Fin de la relecture : les cartes générées sont effacées du serveur, le PDF aussi s'il y était gardé.
+function closeDraftJob(d) {
+  if (!d || !d.jobId || !canGenerate()) return;
+  state.gh.rpc('close_pdf_job', { p_id: d.jobId }).catch(() => {});
+  if (d.pdfPath) state.gh.deleteImportPdf(d.pdfPath);
+}
+
 async function save() {
   const kept = draft.cards.filter((c) => c.keep).map((c) => c.card);
   const bad = kept.findIndex((c) => !cardIsValid(c));
@@ -421,7 +510,7 @@ async function save() {
     return;
   }
   $('impSave').disabled = true;
-  setStatus('impSaveStatus', 'Enregistrement sur GitHub…');
+  setStatus('impSaveStatus', 'Enregistrement des cartes…');
   try {
     let ch;
     if ($('impDestNew').checked) {
@@ -433,20 +522,19 @@ async function save() {
     }
     await updateChapterFile(ch, (list) => [...list, ...kept], 'Ajoute ' + plural(kept.length, 'carte générée', 'cartes générées') + ' depuis ' + draft.fileName);
     let stored = '';
-    if (!draft.docId) {
-      // Le cours importé est rangé dans le classeur, dans le même chapitre que ses cartes.
-      const pdf = await loadDraftPdf();
-      if (pdf && pdf.base64 && canSync()) {
-        setStatus('impSaveStatus', 'Rangement du cours dans le classeur…');
-        try {
-          await addDocument({ base64: pdf.base64, size: pdf.size, nom: draft.fileName.replace(/\.pdf$/i, ''), type: 'cours', chapId: ch.id, matiere: ch.matiere });
-          stored = ' Le cours est rangé dans le classeur.';
-        } catch (e) {
-          stored = ' Le PDF n\'a pas pu être rangé dans le classeur (' + e.message + ').';
-        }
+    if (draft.pdfPath && !draft.docId && canSync()) {
+      // Le cours est rangé dans le classeur, dans le même chapitre que ses cartes (case cochée à l'envoi).
+      setStatus('impSaveStatus', 'Rangement du cours dans le classeur…');
+      try {
+        const buf = await state.gh.getImportPdf(draft.pdfPath);
+        const base64 = await fileToBase64(new Blob([buf], { type: 'application/pdf' }));
+        await addDocument({ base64, size: buf.byteLength, nom: draft.fileName.replace(/\.pdf$/i, ''), type: 'cours', chapId: ch.id, matiere: ch.matiere });
+        stored = ' Le cours est rangé dans le classeur.';
+      } catch (e) {
+        stored = ' Le PDF n\'a pas pu être rangé dans le classeur (' + e.message + ').';
       }
     }
-    clearDraftPdf();
+    closeDraftJob(draft);
     toast(plural(kept.length, 'carte ajoutée', 'cartes ajoutées') + ' à « ' + ch.nom + ' ».' + stored);
     draft = null;
     saveDraft();
@@ -464,47 +552,40 @@ function resetSetup() {
   $('impPick').textContent = 'Choisir un PDF';
   $('impNewName').value = '';
   $('impConsignes').value = '';
+  $('impKeep').checked = false;
+  $('impKeepBox').hidden = false;
   setStatus('impStatus', '');
   setStatus('impSaveStatus', '');
 }
 
 function discard() {
+  closeDraftJob(draft);
   draft = null;
   saveDraft();
-  clearDraftPdf();
   $('impDiscardConfirm').hidden = true;
   setStatus('impSaveStatus', '');
   showStep('setup');
   updateGenerate();
+  refreshQuota();
 }
 
 export function bindImport() {
   if ($('importBtn')) $('importBtn').addEventListener('click', openImport);
-  $('impBack').addEventListener('click', () => route()); // la génération continue tant que l'appli reste ouverte
+  $('impBack').addEventListener('click', () => route()); // la génération continue sur le serveur
   $('impFile').addEventListener('change', (e) => pickPdf(e.target));
   $('impMat').addEventListener('change', fillChapters);
   $('impDestNew').addEventListener('change', updateDest);
   $('impDestOld').addEventListener('change', updateDest);
   [...TYPES.map((t) => 'impT-' + t), ...FOCUS.map((f) => 'impF-' + f)].forEach((id) => $(id).addEventListener('change', updateGenerate));
   $('impGo').addEventListener('click', generate);
-  $('impCancel').addEventListener('click', () => {
-    userCancel = true;
-    if (abort) abort.abort();
-    if (pendingJob && !running) { pendingJob = null; clearJob(); releaseAwake(); showStep('setup'); updateImportBanner(); }
-  });
+  $('impCancel').addEventListener('click', cancelJob);
   $('impAll').addEventListener('click', () => { draft.cards.forEach((c) => { c.keep = true; }); saveDraft(); renderReview(); });
   $('impNone').addEventListener('click', () => { draft.cards.forEach((c) => { c.keep = false; }); saveDraft(); renderReview(); });
   ['impMat', 'impChap', 'impDestNew', 'impDestOld'].forEach((id) => $(id).addEventListener('change', rememberDest));
   $('impNewName').addEventListener('input', rememberDest);
   $('impResume').addEventListener('click', openImport);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      if (running) hiddenDuring = true;
-    } else {
-      if (running) keepAwake(); // iOS libère le verrou d'écran quand on quitte la page
-      if (pendingJob && !running) resumeIfPending();
-    }
-  });
+  // Au retour sur l'appli (téléphone), la connexion en direct a pu être coupée : on relit le statut.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && job) refreshJob(); });
   $('impSave').addEventListener('click', save);
   $('impDiscard').addEventListener('click', () => { $('impDiscardConfirm').hidden = false; });
   $('impDiscardYes').addEventListener('click', discard);

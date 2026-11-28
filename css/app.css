@@ -935,7 +935,6 @@ body { --side-off: 0px; --panel-off: 0px; }
   .acc[data-acc="couleurs"] > summary:hover .acc-ic svg { animation: ic-turn 0.5s ease; }
   .acc[data-acc="notifs"] > summary:hover .acc-ic svg { animation: ic-ring 0.6s ease; transform-origin: 50% 10%; }
   .acc[data-acc="github"] > summary:hover .acc-ic svg { animation: ic-spin-half 0.5s ease; }
-  .acc[data-acc="gemini"] > summary:hover .acc-ic svg { animation: ic-sparkle 0.5s ease; }
   .acc[data-acc="sauvegarde"] > summary:hover .acc-ic svg { animation: ic-drop 0.4s ease; }
   /* Autres boutons à symbole */
   button:hover > .gly[data-g="‹"], button:hover > .gly[data-g="←"] { animation: ic-nudge-l 0.35s ease; }
@@ -959,7 +958,6 @@ body { --side-off: 0px; --panel-off: 0px; }
 @keyframes ic-pop { 40% { transform: scale(1.22); } 70% { transform: scale(0.94); } }
 @keyframes ic-ring { 15% { transform: rotate(16deg); } 35% { transform: rotate(-14deg); } 55% { transform: rotate(9deg); } 75% { transform: rotate(-5deg); } }
 @keyframes ic-spin-half { to { transform: rotate(180deg); } }
-@keyframes ic-sparkle { 40% { transform: rotate(45deg) scale(1.25); } 100% { transform: rotate(90deg) scale(1); } }
 @keyframes ic-drop { 35% { transform: translateY(3px); } 65% { transform: translateY(-1px); } }
 @keyframes ic-undo { 40% { transform: rotate(-40deg); } 75% { transform: rotate(8deg); } }
 /* Bachotage : nombre de cartes */

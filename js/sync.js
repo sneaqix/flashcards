@@ -1,7 +1,7 @@
 // Synchronisation de la progression avec le dépôt privé, et chargement des cartes.
-import { isConflict } from './github.js?v=20261112135907';
-import * as S from './store.js?v=20261112135907';
-import { $, state, canSync, saveProgress, refreshIfIdle } from './ui.js?v=20261112135907';
+import { isConflict } from './github.js?v=20261128213359';
+import * as S from './store.js?v=20261128213359';
+import { $, state, canSync, saveProgress, refreshIfIdle } from './ui.js?v=20261128213359';
 
 export function setChip(kind, detail) {
   const chip = $('syncChip');

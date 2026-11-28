@@ -1,12 +1,11 @@
 // Onglet Classeur : documents PDF (cours, TD, DS) rangés par matière et chapitre,
 // stockés dans le dépôt privé de sauvegarde.
-import { isConflict } from './github.js?v=20261112135907';
-import { fileToBase64 } from './gemini.js?v=20261112135907';
-import { $, state, escapeHtml, toast, setStatus, plural, canSync, canEdit, newId, showView, route } from './ui.js?v=20261112135907';
-import { createChapterFile, renameChapter, renameMatiere, reorderChapters, deleteChapter } from './sync.js?v=20261112135907';
-import { openViewer } from './viewer.js?v=20261112135907';
-import { openCitations, openResumes, oeuvresOf, citationsId, resumesId, countCitations, countResumes, loadCarnet } from './carnets.js?v=20261112135907';
-import { openImportWithDoc } from './importer.js?v=20261112135907';
+import { isConflict } from './github.js?v=20261128213359';
+import { $, state, escapeHtml, toast, setStatus, plural, canSync, canEdit, newId, showView, route, canGenerate, fileToBase64 } from './ui.js?v=20261128213359';
+import { createChapterFile, renameChapter, renameMatiere, reorderChapters, deleteChapter } from './sync.js?v=20261128213359';
+import { openViewer } from './viewer.js?v=20261128213359';
+import { openCitations, openResumes, oeuvresOf, citationsId, resumesId, countCitations, countResumes, loadCarnet } from './carnets.js?v=20261128213359';
+import { openImportWithDoc } from './importer.js?v=20261128213359';
 
 export const DOC_TYPES = { cours: 'Cours', td: 'TD / exercices', ds: 'DS / colles' };
 const INDEX = 'classeur/index.json';
@@ -474,13 +473,13 @@ function openDocForm(doc) {
   fillChap(ch ? ch.id : '');
   $('dfNewChap').value = '';
   $('dfDelete').hidden = !doc;
-  $('dfCards').hidden = !doc || !state.config.geminiKey;
+  $('dfCards').hidden = !doc || !canGenerate();
   $('dfMakeBox').hidden = !!doc;
   $('dfMakeCards').checked = false;
-  $('dfMakeCards').disabled = !state.config.geminiKey;
-  $('dfMakeHint').textContent = state.config.geminiKey
+  $('dfMakeCards').disabled = !canGenerate();
+  $('dfMakeHint').textContent = canGenerate()
     ? 'Après l\'envoi, l\'écran de génération s\'ouvre avec ce cours, sa matière et son chapitre.'
-    : 'Ajoute d\'abord une clé Gemini dans Réglages › Import de cours.';
+    : 'La génération de cartes est réservée aux comptes : connecte-toi dans les réglages.';
   $('dfDeleteConfirm').hidden = true;
   setStatus('dfStatus', '');
   showView('docform');
@@ -522,7 +521,7 @@ async function saveDoc() {
       const base64 = await fileToBase64(pickedFile);
       const doc = await addDocument({ base64, size: pickedFile.size, nom, type: $('dfType').value, chapId: ch.id, matiere: ch.matiere });
       toast('Document ajouté au classeur.');
-      if ($('dfMakeCards').checked && state.config.geminiKey) {
+      if ($('dfMakeCards').checked && canGenerate()) {
         // Génération de cartes à partir du cours qu'on vient de ranger (matière et chapitre déjà choisis).
         const file = pickedFile;
         editing = null;

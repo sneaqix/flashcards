@@ -1,9 +1,9 @@
 // Lecteur PDF du classeur (PDF.js) avec surlignage, notes et dessin à main levée.
 // Les annotations sont enregistrées dans le dépôt privé : classeur/notes/<id>.json.
-import { isConflict } from './github.js?v=20261112135907';
-import { $, state, escapeHtml, toast, newId, showView, route, canEdit, canSync } from './ui.js?v=20261112135907';
-import { openEditor } from './editor.js?v=20261112135907';
-import { generateFromDoc } from './classeur.js?v=20261112135907';
+import { isConflict } from './github.js?v=20261128213359';
+import { $, state, escapeHtml, toast, newId, showView, route, canEdit, canSync, canGenerate } from './ui.js?v=20261128213359';
+import { openEditor } from './editor.js?v=20261128213359';
+import { generateFromDoc } from './classeur.js?v=20261128213359';
 
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 export const COLORS = { jaune: '#ffd60a', vert: '#34c759', bleu: '#3fa7ff', rose: '#ff6fb1' };
@@ -63,7 +63,7 @@ export async function openViewer(doc, buf) {
   $('lecPage').textContent = '';
   $('lecPages').innerHTML = '';
   $('lecStatus').textContent = 'Chargement du document…';
-  $('lecCards').hidden = !state.config.geminiKey;
+  $('lecCards').hidden = !canGenerate();
   setMode('lire');
   const session = { doc, pages: [], zoom: 1, gen: 0, ann: emptyAnn(), annSha: null, pdf: null };
   cur = session;

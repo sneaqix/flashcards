@@ -1,15 +1,14 @@
 // Onglet Réglages.
-import { GitHub } from './github.js?v=20261112135907';
-import * as S from './store.js?v=20261112135907';
-import { $, state, setStatus, plural, saveProgress, canSync, dailyOff } from './ui.js?v=20261112135907';
-import { renderAppearance, themeLabel } from './theme.js?v=20261112135907';
-import { renderEdtSettings, edtSummary } from './edt.js?v=20261112135907';
-import { renderAnki, bindAnki } from './anki.js?v=20261112135907';
-import { renderNotifs, notifSummary } from './notifs.js?v=20261112135907';
-import { scheduleSync, syncNow, setChip, loadDecks } from './sync.js?v=20261112135907';
-import { MODELS, DEFAULT_MODEL } from './gemini.js?v=20261112135907';
-import { PALETTE, matColorKey } from './agenda.js?v=20261112135907';
-import { buildChecklist } from './practice.js?v=20261112135907';
+import { GitHub } from './github.js?v=20261128213359';
+import * as S from './store.js?v=20261128213359';
+import { $, state, setStatus, plural, saveProgress, canSync, dailyOff } from './ui.js?v=20261128213359';
+import { renderAppearance, themeLabel } from './theme.js?v=20261128213359';
+import { renderEdtSettings, edtSummary } from './edt.js?v=20261128213359';
+import { renderAnki, bindAnki } from './anki.js?v=20261128213359';
+import { renderNotifs, notifSummary } from './notifs.js?v=20261128213359';
+import { scheduleSync, syncNow, setChip, loadDecks } from './sync.js?v=20261128213359';
+import { PALETTE, matColorKey } from './agenda.js?v=20261128213359';
+import { buildChecklist } from './practice.js?v=20261128213359';
 
 export function renderSettings() {
   const s = state.progress.settings;
@@ -29,9 +28,6 @@ export function renderSettings() {
     chs.forEach((ch) => (on ? set.delete(ch.id) : set.add(ch.id)));
     updateSettings({ inactive: [...set] });
   });
-  $('gemKey').value = state.config.geminiKey || '';
-  $('gemModel').innerHTML = MODELS.map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join('');
-  $('gemModel').value = state.config.geminiModel || DEFAULT_MODEL;
   $('gToken').value = state.config.token ? state.config.token : '';
   $('gContent').value = state.config.contentRepo || guessContentRepo();
   $('gData').value = state.config.dataRepo || ($('gContent').value ? $('gContent').value + '-data' : '');
@@ -67,8 +63,6 @@ function renderSummaries() {
   set('notifs', notifSummary());
   const last = state.config.lastSync ? new Date(state.config.lastSync) : null;
   set('github', canSync() ? 'Synchronisé' + (last ? ' · ' + last.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') : 'Non configuré');
-  const model = (MODELS.find(([v]) => v === (state.config.geminiModel || DEFAULT_MODEL)) || [, ''])[1].replace(/ \(.*\)$/, '');
-  set('gemini', state.config.geminiKey ? 'Clé enregistrée · ' + model : 'Aucune clé sur cet appareil');
   set('sauvegarde', 'Exporter ou importer un fichier');
   set('anki', 'Importer ou exporter des paquets .apkg');
   set('edt', edtSummary());
@@ -296,13 +290,6 @@ export function bindSettings() {
     $('sRelearn').value = v.join(' ');
     updateSettings({ relearnSteps: v }, 'algoStatus');
   });
-  const saveGemini = () => {
-    state.config = { ...state.config, geminiKey: $('gemKey').value.trim(), geminiModel: $('gemModel').value };
-    S.saveConfig(state.config);
-    setStatus('gemStatus', state.config.geminiKey ? 'Clé enregistrée sur cet appareil.' : 'Clé supprimée de cet appareil.', 'ok');
-  };
-  $('gemKey').addEventListener('change', saveGemini);
-  $('gemModel').addEventListener('change', saveGemini);
   $('gSave').addEventListener('click', saveGitHubConfig);
   $('gForget').addEventListener('click', forgetToken);
   $('exportBtn').addEventListener('click', exportProgress);

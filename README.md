@@ -7,7 +7,7 @@ Appli web de flashcards pour réviser la prépa TSI, sur PC et téléphone : htt
 - Cartes inversées, réponses à taper et choix multiples, au choix pour chaque carte.
 - Bachotage (cartes, QCM ou associations), sans toucher à la progression.
 - Éditeur de cartes intégré (formules LaTeX, images), utilisable pendant la révision, avec recherche globale et filtres.
-- Import d'un cours en PDF : Gemini génère des cartes (classiques, QCM, textes à trous, à taper) à relire avant ajout.
+- Import d'un cours en PDF : le serveur de la classe génère les cartes avec Claude (classiques, QCM, textes à trous, à taper), à relire avant ajout ; statut suivi en direct.
 - Classeur : cours, TD et DS en PDF rangés par chapitre (dépôt privé), lecteur intégré avec surlignage,
   notes, dessin à main levée et création de cartes depuis un passage surligné.
 - Calendrier (vue Semaine, inspiré de Rappels) : devoirs, DS, colles et tâches avec matière, chapitres, heure,
@@ -38,8 +38,7 @@ js/stats.js           statistiques
 js/settings.js        réglages
 js/sync.js            synchronisation et chargement des cartes
 js/github.js          accès à l'API GitHub
-js/gemini.js          génération de cartes depuis un PDF (API Gemini)
-js/importer.js        écran d'import et de relecture
+js/importer.js        import d'un cours : envoi au serveur, suivi en direct, relecture
 js/classeur.js        onglet Classeur : liste, ajout, modification des documents
 js/viewer.js          lecteur PDF (PDF.js) et annotations
 js/carnets.js         carnets de citations et de résumés (carnets/*.json du dépôt privé)
@@ -81,13 +80,32 @@ Champs facultatifs : `inverse: true` (crée aussi la carte réponse → question
 
 La progression est stockée dans `progress.json` du dépôt privé. Le jeton reste dans le navigateur de l'appareil.
 
-## Import de cours (Gemini)
+## Import de cours (serveur de la classe)
 
-1. Créer une clé API gratuite sur https://aistudio.google.com/apikey.
-2. Dans l'appli, onglet Réglages, section « Import de cours » : coller la clé (une fois par appareil).
-3. Onglet Cartes, « Importer un cours (PDF) » : choisir le PDF, la destination, le nombre et les types de cartes, puis relire.
+Onglet Cartes, « Importer un cours (PDF) » : choisir le PDF (20 Mo au plus), la destination, le nombre et les types
+de cartes, puis « Générer ». Réservé aux comptes. Le PDF part dans Supabase, le serveur le traite avec Claude,
+et les cartes apparaissent à relire dans l'appli (même après l'avoir fermée, ou sur un autre appareil).
 
-La clé reste dans le navigateur de l'appareil. Avec l'offre gratuite, Google peut utiliser les documents envoyés pour améliorer ses modèles.
+```
+tools/supabase-pdf.sql         table pdf_jobs, bucket pdf-imports, quota et file d'attente (à lancer dans le SQL Editor)
+server/pdf-worker.py           script du serveur : écoute pdf_jobs (Realtime), lance claude -p, écrit les cartes
+server/flashcards-pdf.service  service systemd qui fait tourner le script
+```
+
+- Limites vérifiées par Supabase : 20 Mo par PDF, 3 envois par compte et par jour (heure de Paris),
+  sauf les comptes avec `features.pdfIllimite`. Un seul PDF traité à la fois, dans l'ordre d'arrivée.
+- Le PDF est supprimé après la génération, ou après la relecture si « Ranger aussi ce PDF dans le classeur » est coché.
+- Sur le serveur : clé secrète Supabase dans `~/.config/flashcards-worker/.env` (chmod 600), jamais dans le dépôt :
+
+  ```
+  SUPABASE_URL=https://nqrnqpoklbcfncyxagcz.supabase.co
+  SUPABASE_SECRET_KEY=sb_secret_...
+  ```
+- Installation : `sudo apt install python3-websockets`, puis
+  `sudo cp server/flashcards-pdf.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-pdf`.
+  Journal : `journalctl -u flashcards-pdf -f`. Après une mise à jour du script : `sudo systemctl restart flashcards-pdf`.
+- `claude` est lancé en mode `--restricted` avec seulement Read et Write, dans un dossier temporaire, sans la clé
+  dans son environnement : il ne voit que le PDF et le fichier de cartes qu'il écrit.
 
 ## Classeur
 

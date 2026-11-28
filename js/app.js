@@ -1,24 +1,24 @@
 // Point d'entrée : chargement, navigation entre les onglets et synchronisation automatique.
-import * as S from './store.js?v=20261112135907';
-import { GitHub } from './github.js?v=20261112135907';
-import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261112135907';
-import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261112135907';
-import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261112135907';
-import { renderCartes, bindEditor } from './editor.js?v=20261112135907';
-import { renderCram, bindPractice } from './practice.js?v=20261112135907';
-import { bindImport, restoreImport } from './importer.js?v=20261112135907';
-import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261112135907';
-import { bindViewer } from './viewer.js?v=20261112135907';
-import { bindCarnets } from './carnets.js?v=20261112135907';
-import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261112135907';
-import { renderStats } from './stats.js?v=20261112135907';
-import { renderSettings, bindSettings } from './settings.js?v=20261112135907';
-import { bindEdt } from './edt.js?v=20261112135907';
-import { renderNotes, bindNotes } from './notes.js?v=20261112135907';
-import { renderClasse, bindClasse } from './classe.js?v=20261112135907';
-import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261112135907';
-import { bindTheme } from './theme.js?v=20261112135907';
-import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261112135907';
+import * as S from './store.js?v=20261128213359';
+import { GitHub } from './github.js?v=20261128213359';
+import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261128213359';
+import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261128213359';
+import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261128213359';
+import { renderCartes, bindEditor } from './editor.js?v=20261128213359';
+import { renderCram, bindPractice } from './practice.js?v=20261128213359';
+import { bindImport, restoreImport } from './importer.js?v=20261128213359';
+import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261128213359';
+import { bindViewer } from './viewer.js?v=20261128213359';
+import { bindCarnets } from './carnets.js?v=20261128213359';
+import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261128213359';
+import { renderStats } from './stats.js?v=20261128213359';
+import { renderSettings, bindSettings } from './settings.js?v=20261128213359';
+import { bindEdt } from './edt.js?v=20261128213359';
+import { renderNotes, bindNotes } from './notes.js?v=20261128213359';
+import { renderClasse, bindClasse } from './classe.js?v=20261128213359';
+import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261128213359';
+import { bindTheme } from './theme.js?v=20261128213359';
+import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261128213359';
 
 state.views = {
   reviser: renderHome,

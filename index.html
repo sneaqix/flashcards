@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261112135907">
-<link rel="stylesheet" href="css/themes.css?v=20261112135907">
+<link rel="stylesheet" href="css/app.css?v=20261128213359">
+<link rel="stylesheet" href="css/themes.css?v=20261128213359">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -206,6 +206,7 @@
         <button id="newCard" class="primary" type="button">Ajouter une carte</button>
         <button id="newChapter" class="ghost" type="button">Nouveau chapitre</button>
         <button id="newMatiere" class="ghost" type="button">Nouvelle matière</button>
+        <button id="importBtn" class="ghost" type="button" hidden>Importer un cours (PDF)</button>
       </div>
     </div>
     <div id="newChapterForm" class="panel form" hidden>
@@ -253,7 +254,9 @@
           <label class="button ghost file"><span id="impPick">Choisir un PDF</span><input id="impFile" type="file" accept="application/pdf,.pdf"></label>
           <span class="sub" id="impFileName">Aucun fichier choisi</span>
         </div>
-        <p class="sub">PDF tapé (LaTeX, Word…), jusqu'à 30 Mo. Gemini lit le texte et les formules.</p>
+        <p class="sub">PDF tapé (LaTeX, Word…) ou scanné lisiblement, jusqu'à 20 Mo. Claude le lit sur le serveur de la classe, texte et formules compris, puis tu relis les cartes avant de les ajouter.</p>
+        <label class="check" id="impKeepBox"><input type="checkbox" id="impKeep"> Ranger aussi ce PDF dans le classeur</label>
+        <p class="sub" id="impQuota"></p>
       </div>
     </div>
 
@@ -267,7 +270,7 @@
       </div>
       <div id="impNewBox" class="field">
         <label for="impNewName">Nom du chapitre</label>
-        <input id="impNewName" type="text" autocomplete="off" placeholder="Par défaut : titre proposé par Gemini">
+        <input id="impNewName" type="text" autocomplete="off" placeholder="Par défaut : titre proposé par Claude">
       </div>
       <div id="impChapBox" class="field" hidden>
         <label for="impChap">Chapitre</label>
@@ -308,9 +311,9 @@
 
     <div id="impWait" class="panel wait" hidden>
       <div class="spinner" aria-hidden="true"></div>
-      <h2>Génération en cours</h2>
+      <h2 id="impWaitTitle">Génération en cours</h2>
       <p class="sub" id="impWaitText"></p>
-      <button id="impCancel" class="ghost" type="button">Annuler</button>
+      <button id="impCancel" class="ghost" type="button">Annuler la demande</button>
     </div>
 
     <div id="impReview" class="stack-col" hidden>
@@ -910,20 +913,6 @@
     
         </div>
       </details>
-      <details class="acc" data-acc="gemini">
-        <summary><span class="acc-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.6 4.5 3.5 7.4 8 8-4.5.6-7.4 3.5-8 8-.6-4.5-3.5-7.4-8-8 4.5-.6 7.4-3.5 8-8Z"/></svg></span><span class="acc-t"><b>Import de cours (Gemini)</b><span class="acc-sum" id="sum-gemini"></span></span><span class="acc-chev" aria-hidden="true"></span></summary>
-        <div class="acc-body form">
-        <p class="sub">Pour générer des cartes à partir d'un PDF, crée une clé API gratuite sur Google AI Studio (connexion avec un compte Google, puis « Create API key »).</p>
-        <a class="button ghost" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Ouvrir Google AI Studio</a>
-        <label for="gemKey">Clé API Gemini</label>
-        <input id="gemKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…">
-        <label for="gemModel">Modèle</label>
-        <select id="gemModel"></select>
-        <p class="sub">La clé reste sur cet appareil. Avec l'offre gratuite, Google peut utiliser les documents envoyés pour améliorer ses modèles : n'envoie que des cours, rien de personnel.</p>
-        <p class="status" id="gemStatus" role="status"></p>
-    
-        </div>
-      </details>
       <details class="acc" data-acc="sauvegarde">
         <summary><span class="acc-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg></span><span class="acc-t"><b>Sauvegarde manuelle</b><span class="acc-sum" id="sum-sauvegarde"></span></span><span class="acc-chev" aria-hidden="true"></span></summary>
         <div class="acc-body form">
@@ -1027,6 +1016,6 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261112135907"></script>
+<script type="module" src="js/app.js?v=20261128213359"></script>
 </body>
 </html>
