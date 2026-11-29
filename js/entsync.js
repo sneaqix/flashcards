@@ -2,8 +2,8 @@
 // des pages Notes et Emploi du temps, et ligne d'état « Dernière mise à jour : il y a X min ».
 // Le bouton n'existe que pour le propriétaire du jeton ENT (fonction « edtSync ») ; la base refuse aussi
 // la demande aux autres comptes (request_sync) et impose 5 minutes entre deux actualisations.
-import { $, state, toast } from './ui.js?v=20261129122245';
-import { hasFeature } from './account.js?v=20261129122245';
+import { $, state, toast } from './ui.js?v=20261129123311';
+import { hasFeature } from './account.js?v=20261129123311';
 
 let runs = null;          // dernières synchronisations (les plus récentes d'abord)
 let stopWatch = null;
@@ -15,7 +15,11 @@ export function canRefreshEnt() {
   return !!(state.gh && state.gh.kind === 'supabase' && hasFeature('edtSync'));
 }
 
-function active() { return (runs || []).find((r) => r.statut === 'en_attente' || r.statut === 'en_cours') || null; }
+// Un passage « en cours » depuis plus de 20 minutes a été interrompu (le serveur le signalera au passage suivant).
+const STALE = 20 * 60000;
+function active() {
+  return (runs || []).find((r) => (r.statut === 'en_attente' || r.statut === 'en_cours') && Date.now() - new Date(r.started_at || r.created_at).getTime() < STALE) || null;
+}
 
 function ago(t) {
   const min = Math.floor((Date.now() - new Date(t).getTime()) / 60000);
@@ -35,8 +39,8 @@ export function entSyncText() {
   const parts = [];
   if (ok) parts.push('Dernière mise à jour : ' + ago(ok.finished_at) + '.');
   if (cur) parts.push(cur.statut === 'en_cours' ? 'Actualisation en cours…' : 'Actualisation demandée, en attente du serveur…');
-  else if (last && last.statut === 'erreur') parts.push('Dernier essai ' + ago(last.finished_at) + ' : ' + (last.erreur || 'échec') );
-  return parts.length ? { text: parts.join(' '), busy: !!cur, error: !cur && last && last.statut === 'erreur' } : null;
+  else if (last && last.statut === 'erreur') parts.push('Dernier essai ' + ago(last.finished_at) + ' : ' + (last.erreur || 'échec'));
+  return parts.length ? { text: parts.join(' '), busy: !!cur, error: !cur && !!last && last.statut === 'erreur' } : null;
 }
 
 function paint() {
