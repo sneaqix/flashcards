@@ -1,14 +1,14 @@
 // Onglet Réglages.
-import { GitHub } from './github.js?v=20261129005026';
-import * as S from './store.js?v=20261129005026';
-import { $, state, setStatus, plural, saveProgress, canSync, dailyOff } from './ui.js?v=20261129005026';
-import { renderAppearance, themeLabel } from './theme.js?v=20261129005026';
-import { renderEdtSettings, edtSummary } from './edt.js?v=20261129005026';
-import { renderAnki, bindAnki } from './anki.js?v=20261129005026';
-import { renderNotifs, notifSummary } from './notifs.js?v=20261129005026';
-import { scheduleSync, syncNow, setChip, loadDecks } from './sync.js?v=20261129005026';
-import { PALETTE, matColorKey } from './agenda.js?v=20261129005026';
-import { buildChecklist } from './practice.js?v=20261129005026';
+import { GitHub } from './github.js?v=20261129122245';
+import * as S from './store.js?v=20261129122245';
+import { $, state, setStatus, plural, saveProgress, canSync, dailyOff } from './ui.js?v=20261129122245';
+import { renderAppearance, themeLabel } from './theme.js?v=20261129122245';
+import { renderEdtSettings, edtSummary } from './edt.js?v=20261129122245';
+import { renderAnki, bindAnki } from './anki.js?v=20261129122245';
+import { renderNotifs, notifSummary } from './notifs.js?v=20261129122245';
+import { scheduleSync, syncNow, setChip, loadDecks } from './sync.js?v=20261129122245';
+import { PALETTE, matColorKey } from './agenda.js?v=20261129122245';
+import { buildChecklist } from './practice.js?v=20261129122245';
 
 export function renderSettings() {
   const s = state.progress.settings;

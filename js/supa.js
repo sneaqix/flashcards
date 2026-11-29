@@ -1,7 +1,7 @@
 // Comptes et données sur Supabase (sans bibliothèque : appels directs à son API).
 // SupaStore imite l'objet GitHub (getFile, putFile, getBinary, deleteFile) : le reste de l'appli
 // lit et écrit ses « fichiers » JSON de la même façon, mais dans la table docs du compte connecté.
-import { GitHubError } from './github.js?v=20261129005026';
+import { GitHubError } from './github.js?v=20261129122245';
 
 export const SUPABASE_URL = 'https://nqrnqpoklbcfncyxagcz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_filQAlr3dYL3jmKZ3UlrGQ_H2FdZGUF';
@@ -209,9 +209,17 @@ export class SupaStore {
     return rows && rows[0] ? rows[0] : null;
   }
 
+  // Synchronisations Skolengo faites par le serveur (bouton « Actualiser », minuteur), les plus récentes d'abord.
+  async syncRuns() {
+    return call('GET', '/rest/v1/sync_runs?select=id,source,statut,erreur,created_at,started_at,finished_at&order=created_at.desc&limit=10', { token: await this.token() });
+  }
+
   // Suit les changements d'une demande avec Supabase Realtime (WebSocket, règles RLS appliquées).
   // onChange() est appelé à chaque modification ; renvoie une fonction qui arrête le suivi.
   watchJob(id, onChange) {
+    return this.watchRows('pdf_jobs', 'UPDATE', 'id=eq.' + id, onChange);
+  }
+  watchRows(table, event, filter, onChange) {
     let ws = null, hb = null, stopped = false, retry = 2000, ref = 0;
     const open = async () => {
       if (stopped) return;
@@ -221,9 +229,9 @@ export class SupaStore {
       ws.onopen = () => {
         retry = 2000;
         ws.send(JSON.stringify({
-          topic: 'realtime:pdf-job-' + id, event: 'phx_join', ref: String(++ref), join_ref: '1',
+          topic: 'realtime:' + table + '-' + filter.replace(/[^a-z0-9-]/gi, '-'), event: 'phx_join', ref: String(++ref), join_ref: '1',
           payload: { config: { broadcast: { self: false }, presence: { key: '' }, private: false,
-            postgres_changes: [{ event: 'UPDATE', schema: 'public', table: 'pdf_jobs', filter: 'id=eq.' + id }] }, access_token: token },
+            postgres_changes: [{ event, schema: 'public', table, filter }] }, access_token: token },
         }));
         hb = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++ref) })); }, 25000);
         onChange(); // rattrape ce qui a pu changer avant l'abonnement

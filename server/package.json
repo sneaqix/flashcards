@@ -1,0 +1,9 @@
+{
+  "name": "flashcards-server",
+  "private": true,
+  "description": "Scripts du serveur de la classe (synchronisation Skolengo)",
+  "type": "module",
+  "dependencies": {
+    "scolengo-api": "^3.0.5"
+  }
+}

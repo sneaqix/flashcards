@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261129005026">
-<link rel="stylesheet" href="css/themes.css?v=20261129005026">
+<link rel="stylesheet" href="css/app.css?v=20261129122245">
+<link rel="stylesheet" href="css/themes.css?v=20261129122245">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -621,7 +621,7 @@
     <div class="bar-top">
       <button id="edtBack" class="ghost" type="button">Retour</button>
       <span class="mode-label">Emploi du temps</span>
-      <button id="edtRefresh" class="ghost small" type="button" aria-label="Actualiser">↻</button>
+      <button id="edtRefresh" class="ghost small" type="button" aria-label="Actualiser" hidden>↻</button>
     </div>
     <div class="edt-nav">
       <button id="edtPrev" class="ghost nav-btn" type="button" aria-label="Semaine précédente">‹</button>
@@ -632,6 +632,7 @@
     <div id="edtDays" class="edt-days" role="group" aria-label="Jour"></div>
     <div id="edtBody" class="edt-body"></div>
     <p id="edtState" class="edt-state"></p>
+    <p id="edtSync" class="edt-state ent-sync" role="status" hidden></p>
   </section>
 
   <section id="view-tache" class="view" hidden>
@@ -714,7 +715,8 @@
     <div class="notes-head">
       <h1>Notes</h1>
       <p id="notesState" class="edt-state"></p>
-      <button id="notesRefresh" class="ghost small" type="button">↻ Actualiser</button>
+      <button id="notesRefresh" class="ghost small" type="button" hidden>↻ Actualiser</button>
+      <p id="notesSync" class="edt-state ent-sync" role="status" hidden></p>
     </div>
     <div id="notesPeriods" class="notes-periods" role="group" aria-label="Période"></div>
     <div id="notesBody" class="notes-body"></div>
@@ -927,16 +929,8 @@
       <details class="acc" data-acc="edt">
         <summary><span class="acc-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3M8 17h6"/></svg></span><span class="acc-t"><b>Emploi du temps (Mon Bureau Numérique)</b><span class="acc-sum" id="sum-edt"></span></span><span class="acc-chev" aria-hidden="true"></span></summary>
         <div class="acc-body form">
-          <p class="sub">L'appli récupère ton emploi du temps deux fois par jour grâce à un jeton de connexion. Ton mot de passe n'est enregistré nulle part.</p>
-          <ol class="edt-steps">
-            <li>Sur ton ordinateur, télécharge <b>scolengo-token</b> depuis <a href="https://github.com/maelgangloff/scolengo-token/releases/latest" target="_blank" rel="noopener">sa page de téléchargement</a> (fichier .exe pour Windows).</li>
-            <li>Ouvre-le, cherche ton lycée puis connecte-toi comme sur Mon Bureau Numérique.</li>
-            <li>Copie tout le texte affiché à la fin (il commence par « { ») et colle-le ci-dessous.</li>
-          </ol>
-          <label for="edtToken">Jeton</label>
-          <textarea id="edtToken" rows="4" spellcheck="false" autocomplete="off" placeholder='{"tokenSet": …, "school": …}'></textarea>
-          <button id="edtSave" class="primary" type="button">Enregistrer le jeton</button>
-          <p class="sub">Ce jeton donne accès à ton compte ENT : ne le partage avec personne. Il est rangé dans ton dépôt privé.</p>
+          <p class="sub">Le serveur de la classe récupère ton emploi du temps, tes devoirs et tes notes toutes les 4 heures, et tout de suite quand tu touches « Actualiser » (pages Notes et Emploi du temps). Il te prévient d'une nouvelle note ou d'un nouveau devoir par notification.</p>
+          <p class="sub">Le jeton de connexion à Mon Bureau Numérique est rangé uniquement sur ce serveur, jamais sur le site ; ton mot de passe n'est enregistré nulle part. S'il expire, une notification te le dit : recrée-le avec <b>scolengo-token</b> et importe-le sur le serveur (<code>node server/skolengo-sync.mjs import</code>).</p>
           <p class="status" id="edtTokStatus" role="status"></p>
         </div>
       </details>
@@ -1016,6 +1010,6 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261129005026"></script>
+<script type="module" src="js/app.js?v=20261129122245"></script>
 </body>
 </html>

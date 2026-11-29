@@ -8,6 +8,7 @@
 //   node server/notify.mjs job <id du pdf_job> [--dry]
 //       « Cartes générées » ou « Échec de la génération » pour l'auteur du PDF (lancé par pdf-worker.py).
 //   node server/notify.mjs test <identifiant>      notification de test sur les appareils d'un compte
+//   node server/notify.mjs push <uuid> '<json>'    notification { title, body, tag, url } (server/skolengo-sync.mjs)
 //   node server/notify.mjs pubkey                  clé publique VAPID (à mettre dans js/notifs.js)
 //
 // Abonnements : document notifications/config.json de chaque compte (table docs), écrit par le site.
@@ -229,13 +230,28 @@ async function test() {
   await sendToUser(rows[0].id, { title: 'Notification de test', body: 'Les rappels arrivent bien sur cet appareil.', tag: 'test', url: './#parametres' }, { topic: 'test' });
 }
 
+// Notification envoyée par un autre script du serveur (nouvelle note, nouveau devoir, ENT en échec).
+async function push() {
+  const uid = args[1];
+  if (!/^[0-9a-f-]{36}$/.test(uid || '')) fail('identifiant de compte invalide');
+  let p;
+  try { p = JSON.parse(args[2] || ''); } catch (err) { fail('notification invalide (JSON attendu)'); }
+  const payload = {
+    title: String(p.title || '').slice(0, 120) || 'Flashcards',
+    body: String(p.body || '').slice(0, 300),
+    tag: String(p.tag || 'info').replace(/[^\w.~-]/g, '-').slice(0, 64),
+    url: /^\.\/(#[a-z]+)?$/.test(p.url || '') ? p.url : './',
+  };
+  await sendToUser(uid, payload, { ttl: 3 * 24 * 3600, urgency: 'normal' });
+}
+
 function pubkey() {
   const pub = Buffer.concat([Buffer.from([4]), Buffer.from(ENV.jwk.x, 'base64url'), Buffer.from(ENV.jwk.y, 'base64url')]);
   console.log(pub.toString('base64url'));
 }
 
-const commands = { reminders, job, test, pubkey };
-if (!commands[cmd]) fail('commande inconnue. Usage : reminders | job <id> | test <identifiant> | pubkey');
+const commands = { reminders, job, test, push, pubkey };
+if (!commands[cmd]) fail('commande inconnue. Usage : reminders | job <id> | test <identifiant> | push <uuid> <json> | pubkey');
 try {
   await commands[cmd]();
 } catch (err) {

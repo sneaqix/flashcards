@@ -1,8 +1,8 @@
-// Page Notes : notes de Mon Bureau Numérique lues par l'API de Skolengo (workflow edt.yml du dépôt privé)
+// Page Notes : notes de Mon Bureau Numérique lues par l'API de Skolengo (server/skolengo-sync.mjs)
 // (edt/notes.json et edt/notes-history.json).
-import { $, state, escapeHtml, toast, canSync } from './ui.js?v=20261129005026';
-import { hasFeature } from './account.js?v=20261129005026';
-import { matColor } from './agenda.js?v=20261129005026';
+import { $, state, escapeHtml, canSync } from './ui.js?v=20261129122245';
+import { showEntSync, requestEntSync } from './entsync.js?v=20261129122245';
+import { matColor } from './agenda.js?v=20261129122245';
 
 const LS = 'fc.notes';
 let data = readLocal();
@@ -26,6 +26,7 @@ async function load() {
 
 export async function renderNotes() {
   render();
+  showEntSync(reload);
   await load();
   if (!$('view-notes').hidden) render();
 }
@@ -53,7 +54,7 @@ function render() {
   const periods = (n && n.periods) || [];
   const st = $('notesState');
   if (!n || (!periods.length && !n.error)) {
-    st.innerHTML = 'Pas encore de notes. Elles sont lues avec ton jeton Skolengo (le même que l\'emploi du temps), deux fois par jour.';
+    st.innerHTML = 'Pas encore de notes. Elles sont lues avec ton jeton Skolengo (le même que l\'emploi du temps), toutes les 4 heures.';
     st.className = 'edt-state warn';
   } else {
     const when = n.updated ? new Date(n.updated).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
@@ -121,42 +122,12 @@ function openDetail(btn) {
   $('noteDlg').showModal();
 }
 
-// Actualiser : dépose edt/notes-refresh, ce qui relance le workflow de l'emploi du temps et des notes.
-async function refresh() {
-  if (!canSync()) { toast('Configure d\'abord la synchronisation GitHub.'); return; }
-  // Compte Supabase : le propriétaire relance le robot (via la base) ; les autres relisent la dernière version.
-  if (state.gh.kind === 'supabase') {
-    if (!hasFeature('edtSync')) { await load(); render(); toast('Notes relues.'); return; }
-    $('notesRefresh').disabled = true;
-    try {
-      const r = await state.gh.rpc('request_refresh');
-      toast(r === 'deja' ? 'Mise à jour déjà en cours : réponse dans 1 à 2 minutes.' : 'Mise à jour demandée : réponse dans 1 à 2 minutes.');
-      setTimeout(async () => { await load(); if (!$('view-notes').hidden) render(); }, 120000);
-    } catch (e) {
-      await load(); render();
-      toast('Relance impossible (' + e.message + ') : dernières notes relues.');
-    } finally {
-      $('notesRefresh').disabled = false;
-    }
-    return;
-  }
-  $('notesRefresh').disabled = true;
-  try {
-    let sha = null;
-    try { const f = await state.gh.getFile(state.config.dataRepo, 'edt/notes-refresh'); sha = f && f.sha; } catch (e) { /* nouveau */ }
-    await state.gh.putFile(state.config.dataRepo, 'edt/notes-refresh', String(Date.now()) + '\n', sha, 'Notes : actualisation demandée');
-    toast('Nouvel essai demandé : réponse dans 1 à 2 minutes.');
-    setTimeout(async () => { await load(); if (!$('view-notes').hidden) render(); }, 120000);
-  } catch (e) {
-    toast('Impossible de demander le relevé : ' + e.message);
-  } finally {
-    $('notesRefresh').disabled = false;
-  }
-}
+// Actualiser : le serveur de la classe relance la synchronisation Skolengo (js/entsync.js).
+async function reload() { await load(); if (!$('view-notes').hidden) render(); }
 
 export function bindNotes() {
   if (!$('view-notes')) return;
-  $('notesRefresh').addEventListener('click', refresh);
+  $('notesRefresh').addEventListener('click', requestEntSync);
   // Toucher une note ouvre son détail.
   $('notesBody').addEventListener('click', (e) => {
     const t = e.target.closest('.nt[data-ev]');

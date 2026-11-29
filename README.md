@@ -49,6 +49,9 @@ js/notifs.js          réglages des notifications et abonnement de l'appareil
 sw.js                 service worker : affiche les notifications reçues
 tools/reminders.mjs   calcul et envoi des rappels d'un compte (partagé par les deux scripts ci-dessous)
 server/notify.mjs     envoi des notifications par le serveur (rappels, cartes générées)
+server/skolengo-sync.mjs  emploi du temps, devoirs et notes de l'ENT (voir plus bas)
+js/entsync.js         bouton « Actualiser » et état de la synchronisation Skolengo
+tools/edt.mjs         ancienne récupération par le workflow du dépôt privé (remplacée par le serveur)
 tools/notify.mjs      ancien envoi par le workflow du dépôt privé (lancement manuel seulement)
 tools/webpush.mjs     envoi Web Push (chiffrement RFC 8291, VAPID) sans dépendance
 tools/bump_version.py numéro de version anti-cache, à lancer avant chaque publication
@@ -161,3 +164,41 @@ server/flashcards-notify.timer   chaque heure pile, de 5 h à 23 h
 
 Sur iPhone (iOS 16.4 ou plus) : Safari → Partager → Sur l'écran d'accueil, ouvrir l'appli depuis l'icône,
 se reconnecter, puis Réglages → Notifications → Activer.
+
+## Emploi du temps, devoirs et notes (Skolengo)
+
+Récupérés par le serveur de la classe pour le compte qui a la fonction `edtSync` (le propriétaire du jeton ENT),
+avec scolengo-api : emploi du temps (semaine précédente et 8 semaines à venir, colles du colloscope à la place
+des créneaux « COLLES TSI »), devoirs (ajoutés au Calendrier, pièces jointes PDF rangées au Classeur), notes et
+moyenne générale du jour. Seuls les documents qui ont changé sont réécrits ; un élément du Calendrier supprimé
+ou fait ne revient pas. L'emploi du temps est ensuite copié chez les camarades listés dans le partage.
+
+- **toutes les 4 heures** : `flashcards-skolengo.timer` (`Persistent=true`) ;
+- **bouton « Actualiser »** (Notes, Emploi du temps), visible seulement pour `edtSync` : la fonction SQL
+  `request_sync()` vérifie la fonction du compte et impose 5 minutes entre deux demandes, puis ajoute une ligne
+  à `sync_runs` ; `pdf-worker.py` la reçoit (Realtime) et lance la synchronisation. Le site suit l'état en direct ;
+- **notifications** : nouvelle note (clic : `#notes`), nouveau devoir (clic : `#calendrier`), connexion à l'ENT
+  impossible (une seule fois par panne ; le week-end, seulement pour un jeton expiré), puis « rétablie ».
+  Rien n'est envoyé au premier relevé.
+
+Le jeton ENT reste sur le serveur, dans `~/.config/flashcards-worker/` (chmod 600, jamais dans le dépôt) :
+
+```
+skolengo.json                     jetons ENT et lycée (réécrit à chaque renouvellement)
+skolengo-state.json               notes et devoirs déjà connus, état de la connexion
+skolengo-share.json               { "recipients": ["identifiant" | { "user": "...", "group": 3 }] }
+skolengo-colloscope-groupes.json  colles de chaque groupe
+```
+
+```
+tools/supabase-skolengo.sql         table sync_runs et fonction request_sync (à lancer dans le SQL Editor)
+server/skolengo-sync.mjs            run [--source auto|manuel] [--dry] | import | import-supabase | status
+server/flashcards-skolengo.service  une synchronisation (flock : une seule à la fois)
+server/flashcards-skolengo.timer    toutes les 4 heures
+```
+
+- Installation : `sudo apt install npm`, `cd server && npm ci`, puis
+  `sudo cp server/flashcards-skolengo.service server/flashcards-skolengo.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-skolengo.timer`.
+- Nouveau jeton : `node server/skolengo-sync.mjs import --username <identifiant>`, puis coller le texte de scolengo-token.
+- Essai sans rien écrire : `node server/skolengo-sync.mjs run --dry` ; état du jeton : `node server/skolengo-sync.mjs status`.
+- Journal : `journalctl -u flashcards-skolengo` (minuteur) et `journalctl -u flashcards-pdf` (bouton « Actualiser »).

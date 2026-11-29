@@ -1,0 +1,16 @@
+# Synchronisation Skolengo toutes les 4 heures (0 h, 4 h, 8 h, 12 h, 16 h, 20 h, à 5 minutes près).
+# Persistent=true : un passage manqué (serveur éteint) est rattrapé au démarrage.
+# Installation :
+#   sudo cp ~/flashcards/server/flashcards-skolengo.service ~/flashcards/server/flashcards-skolengo.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-skolengo.timer
+# Prochain passage : systemctl list-timers flashcards-skolengo.timer
+[Unit]
+Description=Flashcards : synchronisation Skolengo toutes les 4 heures
+
+[Timer]
+OnCalendar=*-*-* 00/4:05:00
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

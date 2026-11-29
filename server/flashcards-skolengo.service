@@ -1,0 +1,28 @@
+# Synchronisation Skolengo (server/skolengo-sync.mjs) : emploi du temps, devoirs, notes.
+# Lancé toutes les 4 heures par flashcards-skolengo.timer ; le bouton « Actualiser » du site passe par
+# flashcards-pdf (Realtime), avec le même verrou : jamais deux synchronisations en même temps.
+# Installation : voir flashcards-skolengo.timer.
+# Journal :      journalctl -u flashcards-skolengo
+[Unit]
+Description=Flashcards : synchronisation Skolengo (emploi du temps, devoirs, notes)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=louison
+Group=louison
+WorkingDirectory=/home/louison
+ExecStartPre=/usr/bin/mkdir -p /home/louison/.cache/flashcards-skolengo
+ExecStart=/usr/bin/flock -w 600 /home/louison/.cache/flashcards-skolengo/lock /usr/bin/node /home/louison/flashcards/server/skolengo-sync.mjs run --source auto
+Environment=LANG=fr_FR.UTF-8 TZ=Europe/Paris
+TimeoutStartSec=1200
+SyslogIdentifier=flashcards-skolengo
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
