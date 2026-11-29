@@ -47,7 +47,11 @@ export async function sendPush(sub, payload, { jwk, subject, ttl = 12 * 3600, ur
     Urgency: urgency,
     Authorization: vapidHeader(sub.endpoint, jwk, subject),
   };
-  if (topic) headers.Topic = topic;
+  // Topic : 32 caractères base64url au plus, et une longueur valide en base64 (Apple refuse « serie », 5 caractères,
+  // avec 400 BadWebPushTopic) : on retire le dernier caractère quand la longueur vaut 1 modulo 4.
+  let t = String(topic || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+  if (t.length % 4 === 1) t = t.slice(0, -1);
+  if (t) headers.Topic = t;
   const res = await fetch(sub.endpoint, { method: 'POST', headers, body });
   const text = res.ok ? '' : await res.text().catch(() => '');
   return { status: res.status, text };
