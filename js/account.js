@@ -1,7 +1,7 @@
 // Comptes : écran de connexion / inscription, section « Compte » des Réglages,
 // et pages réservées (Notes, Emploi du temps, Notifications) selon le compte.
-import { $, state, setStatus, toast } from './ui.js?v=20261129123311';
-import { SupaStore, readSession, signIn, signUp, signOut, changePassword } from './supa.js?v=20261129123311';
+import { $, state, setStatus, toast } from './ui.js?v=20261129160354';
+import { SupaStore, readSession, signIn, signUp, signOut, changePassword } from './supa.js?v=20261129160354';
 
 const LS_OWNER = 'fc.owner';
 // Données locales propres à un compte : effacées quand un autre compte se connecte sur cet appareil.
@@ -56,10 +56,8 @@ export function applyFeatures() {
   // Notifications : ouvertes à tous les comptes.
   const np = $('notifPanel');
   if (np) np.hidden = false;
-  // Emploi du temps : bouton pour les comptes qui en ont un ; réglage du jeton Skolengo pour le propriétaire seulement.
+  // Emploi du temps : bouton pour les comptes qui en ont un (la section Réglages › Mon ENT est gérée par js/entlink.js).
   if ($('agEdt')) $('agEdt').hidden = !hasFeature('edt');
-  const edtSet = document.querySelector('[data-acc="edt"]');
-  if (edtSet) edtSet.hidden = !hasFeature('edtSync');
   const gh = document.querySelector('[data-acc="github"]');
   if (gh) gh.hidden = isSupabase() || !state.config.token;
   renderAccount();

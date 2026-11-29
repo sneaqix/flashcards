@@ -1,8 +1,8 @@
 // Emploi du temps de Mon Bureau Numérique (Skolengo), récupéré par le serveur de la classe (server/skolengo-sync.mjs).
 // L'appli lit edt/edt.json ; le jeton ENT reste sur le serveur.
-import { matColor, PALETTE } from './agenda.js?v=20261129123311';
-import { $, state, escapeHtml, canSync, setStatus, showView } from './ui.js?v=20261129123311';
-import { showEntSync, requestEntSync, entSyncText } from './entsync.js?v=20261129123311';
+import { matColor, PALETTE } from './agenda.js?v=20261129160354';
+import { $, state, escapeHtml, canSync, setStatus, showView } from './ui.js?v=20261129160354';
+import { showEntSync, requestEntSync } from './entsync.js?v=20261129160354';
 
 const DATA = 'edt/edt.json';
 const LS = 'fc.edt';
@@ -143,33 +143,19 @@ function render() {
   // État
   const st = $('edtState');
   if (!edt || !edt.updated) {
-    st.textContent = 'Pas encore d\'emploi du temps : il arrive avec la prochaine synchronisation du serveur de la classe.';
+    st.textContent = 'Pas encore d\'emploi du temps : connecte ton ENT dans Réglages › Mon ENT (ou attends la prochaine synchronisation).';
     st.className = 'edt-state warn';
   } else {
     const when = new Date(edt.updated).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     // Le week-end (du samedi au lundi 7 h), l'ENT est en « sourdine » : l'échec est normal, on ne l'affiche pas.
     // Un jeton expiré reste signalé, il faut agir.
-    const err = edt.error && !(inSourdine() && !/jeton expir/i.test(edt.error)) ? edt.error : '';
+    const err = edt.error && !(inSourdine() && !/expir/i.test(edt.error)) ? edt.error : '';
     st.textContent = (err ? err + ' Dernière mise à jour réussie : ' : 'Mis à jour ') + when + '.';
     st.className = 'edt-state' + (err ? ' warn' : '');
   }
 }
 
 function step(n) { monday = addDays(monday, 7 * n); render(); }
-
-// ---------- Réglages : état de la synchronisation (le jeton ENT est rangé sur le serveur de la classe) ----------
-export async function renderEdtSettings() {
-  const el = $('edtTokStatus');
-  if (!el) return;
-  await showEntSync();
-  const t = entSyncText();
-  const cur = edt && edt.updated ? 'Emploi du temps reçu le ' + new Date(edt.updated).toLocaleString('fr-FR') + (edt.error ? '. ' + edt.error : '.') : '';
-  setStatus('edtTokStatus', t ? t.text : cur, (t && t.error) || (!t && edt && edt.error) ? 'error' : '');
-}
-export function edtSummary() {
-  if (!edt || !edt.updated) return 'Non connecté';
-  return edt.error ? 'À reconnecter' : 'Connecté · ' + ((edt.lessons || []).length) + ' cours';
-}
 
 export function bindEdt() {
   if (!$('view-edt')) return;
@@ -178,7 +164,7 @@ export function bindEdt() {
   $('edtPrev').addEventListener('click', () => step(-1));
   $('edtNext').addEventListener('click', () => step(1));
   $('edtToday').addEventListener('click', () => { thisWeek(); render(); });
-  // Propriétaire du jeton ENT seulement : le serveur relance la synchronisation (js/entsync.js).
+  // Comptes dont l'ENT est connecté : le serveur relance la synchronisation (js/entsync.js).
   $('edtRefresh').addEventListener('click', requestEntSync);
   desk.addEventListener('change', () => { if (!$('view-edt').hidden) render(); });
   // Glisser à gauche / à droite sur téléphone : jour suivant / précédent.

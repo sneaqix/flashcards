@@ -1,8 +1,8 @@
 // Page Notes : notes de Mon Bureau Numérique lues par l'API de Skolengo (server/skolengo-sync.mjs)
 // (edt/notes.json et edt/notes-history.json).
-import { $, state, escapeHtml, canSync } from './ui.js?v=20261129123311';
-import { showEntSync, requestEntSync } from './entsync.js?v=20261129123311';
-import { matColor } from './agenda.js?v=20261129123311';
+import { $, state, escapeHtml, canSync } from './ui.js?v=20261129160354';
+import { showEntSync, requestEntSync } from './entsync.js?v=20261129160354';
+import { matColor } from './agenda.js?v=20261129160354';
 
 const LS = 'fc.notes';
 let data = readLocal();
@@ -54,7 +54,7 @@ function render() {
   const periods = (n && n.periods) || [];
   const st = $('notesState');
   if (!n || (!periods.length && !n.error)) {
-    st.innerHTML = 'Pas encore de notes. Elles sont lues avec ton jeton Skolengo (le même que l\'emploi du temps), toutes les 4 heures.';
+    st.innerHTML = 'Pas encore de notes. Connecte ton ENT dans Réglages › Mon ENT : elles sont ensuite mises à jour toutes les 4 heures.';
     st.className = 'edt-state warn';
   } else {
     const when = n.updated ? new Date(n.updated).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';

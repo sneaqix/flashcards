@@ -1,24 +1,25 @@
 // Point d'entrée : chargement, navigation entre les onglets et synchronisation automatique.
-import * as S from './store.js?v=20261129123311';
-import { GitHub } from './github.js?v=20261129123311';
-import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261129123311';
-import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261129123311';
-import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261129123311';
-import { renderCartes, bindEditor } from './editor.js?v=20261129123311';
-import { renderCram, bindPractice } from './practice.js?v=20261129123311';
-import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261129123311';
-import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261129123311';
-import { bindViewer } from './viewer.js?v=20261129123311';
-import { bindCarnets } from './carnets.js?v=20261129123311';
-import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261129123311';
-import { renderStats } from './stats.js?v=20261129123311';
-import { renderSettings, bindSettings } from './settings.js?v=20261129123311';
-import { bindEdt } from './edt.js?v=20261129123311';
-import { renderNotes, bindNotes } from './notes.js?v=20261129123311';
-import { renderClasse, bindClasse } from './classe.js?v=20261129123311';
-import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261129123311';
-import { bindTheme } from './theme.js?v=20261129123311';
-import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261129123311';
+import * as S from './store.js?v=20261129160354';
+import { GitHub } from './github.js?v=20261129160354';
+import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261129160354';
+import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261129160354';
+import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261129160354';
+import { renderCartes, bindEditor } from './editor.js?v=20261129160354';
+import { renderCram, bindPractice } from './practice.js?v=20261129160354';
+import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261129160354';
+import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261129160354';
+import { bindViewer } from './viewer.js?v=20261129160354';
+import { bindCarnets } from './carnets.js?v=20261129160354';
+import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261129160354';
+import { renderStats } from './stats.js?v=20261129160354';
+import { renderSettings, bindSettings } from './settings.js?v=20261129160354';
+import { bindEdt } from './edt.js?v=20261129160354';
+import { renderNotes, bindNotes } from './notes.js?v=20261129160354';
+import { renderClasse, bindClasse } from './classe.js?v=20261129160354';
+import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261129160354';
+import { bindTheme } from './theme.js?v=20261129160354';
+import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261129160354';
+import { bindEntLink, handleEntReturn } from './entlink.js?v=20261129160354';
 
 state.views = {
   reviser: renderHome,
@@ -157,6 +158,7 @@ function bindEvents() {
   bindAgenda();
   bindCarnets();
   bindNotifs();
+  bindEntLink();
   bindEdt();
   bindAccount();
   bindNotes();
@@ -176,6 +178,8 @@ async function init() {
   registerWorker();
   // Compte Supabase si connecté ; sinon ancien mode GitHub (jeton) ; sinon écran de connexion.
   if (!startSession() && state.config.token) state.gh = new GitHub(state.config.token);
+  // Retour du favori « Connexion ENT » : traité tout de suite, même sans être connecté (js/entlink.js).
+  handleEntReturn().catch((e) => console.warn(e));
   if (!state.gh) showGate('login');
   await loadProfile();
   setChip(canSync() ? 'busy' : 'local');

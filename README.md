@@ -51,6 +51,7 @@ tools/reminders.mjs   calcul et envoi des rappels d'un compte (partagé par les 
 server/notify.mjs     envoi des notifications par le serveur (rappels, cartes générées)
 server/skolengo-sync.mjs  emploi du temps, devoirs et notes de l'ENT (voir plus bas)
 js/entsync.js         bouton « Actualiser » et état de la synchronisation Skolengo
+js/entlink.js         connexion de l'ENT de chaque compte (Réglages › Mon ENT)
 tools/edt.mjs         ancienne récupération par le workflow du dépôt privé (remplacée par le serveur)
 tools/notify.mjs      ancien envoi par le workflow du dépôt privé (lancement manuel seulement)
 tools/webpush.mjs     envoi Web Push (chiffrement RFC 8291, VAPID) sans dépendance
@@ -167,38 +168,61 @@ se reconnecter, puis Réglages → Notifications → Activer.
 
 ## Emploi du temps, devoirs et notes (Skolengo)
 
-Récupérés par le serveur de la classe pour le compte qui a la fonction `edtSync` (le propriétaire du jeton ENT),
-avec scolengo-api : emploi du temps (semaine précédente et 8 semaines à venir, colles du colloscope à la place
-des créneaux « COLLES TSI »), devoirs (ajoutés au Calendrier, pièces jointes PDF rangées au Classeur), notes et
-moyenne générale du jour. Seuls les documents qui ont changé sont réécrits ; un élément du Calendrier supprimé
-ou fait ne revient pas. L'emploi du temps est ensuite copié chez les camarades listés dans le partage.
+Chaque compte connecte son propre compte Mon Bureau Numérique (Réglages › Mon ENT). Le serveur de la classe
+récupère ensuite, avec scolengo-api : emploi du temps (semaine précédente et 8 semaines à venir, colles du
+groupe à la place des créneaux « COLLES TSI »), devoirs (ajoutés au Calendrier, pièces jointes PDF rangées au
+Classeur), notes et moyenne générale du jour. Seuls les documents qui ont changé sont réécrits ; un élément du
+Calendrier supprimé ou fait ne revient pas. Les camarades listés dans le partage qui n'ont pas connecté leur ENT
+reçoivent une copie de l'emploi du temps du compte source.
 
-- **toutes les 4 heures** : `flashcards-skolengo.timer` (`Persistent=true`) ;
-- **bouton « Actualiser »** (Notes, Emploi du temps), visible seulement pour `edtSync` : la fonction SQL
-  `request_sync()` vérifie la fonction du compte et impose 5 minutes entre deux demandes, puis ajoute une ligne
-  à `sync_runs` ; `pdf-worker.py` la reçoit (Realtime) et lance la synchronisation. Le site suit l'état en direct ;
-- **notifications** : nouvelle note (clic : `#notes`), nouveau devoir (clic : `#calendrier`), connexion à l'ENT
-  impossible (une seule fois par panne ; le week-end, seulement pour un jeton expiré), puis « rétablie ».
-  Rien n'est envoyé au premier relevé.
+**Connexion, sans mot de passe ENT chez nous.** MBN n'accepte qu'une adresse de retour, celle de l'appli mobile
+Skolengo (`skoapp-prod://…`), et refuse le flux « appareil ». Donc :
 
-Le jeton ENT reste sur le serveur, dans `~/.config/flashcards-worker/` (chmod 600, jamais dans le dépôt) :
+1. Réglages › Mon ENT : texte de consentement et case à cocher ; `ent_link_start()` donne un secret à usage unique ;
+2. l'élève se connecte **sur le site de MBN** (lien en `response_mode=form_post`, avec ce secret) ; MBN affiche une
+   page blanche qui contient le code de connexion ;
+3. le favori « Connexion ENT » lit ce code et revient sur le site (`#ent-code=…`, jamais envoyé à un serveur) ;
+4. le site chiffre le code avec la clé publique du serveur (RSA-OAEP) et le dépose (`ent_link_submit`) ;
+   `pdf-worker.py` le reçoit (Realtime) et `skolengo-sync.mjs link` l'échange contre les jetons, sur le serveur.
+
+Les jetons et l'état des notifications sont chiffrés en AES-256-GCM (clé `ENT_TOKEN_KEY`, seulement dans le
+`.env` du serveur), liés au compte, et rangés dans `ent_accounts` : RLS sans aucune règle, aucun droit pour
+`anon`/`authenticated`. Le site ne lit que `ent_status()`. Journaux : un repère anonyme par compte (`#abc123`).
+
+- **toutes les 4 heures** : `flashcards-skolengo.timer` (`Persistent=true`), un compte à la fois, 30 s de pause ;
+- **bouton « Actualiser »** (Notes, Emploi du temps), pour les comptes connectés : `request_sync()` impose
+  5 minutes entre deux demandes, puis ajoute une ligne à `sync_runs`, reçue en direct par `pdf-worker.py` ;
+- **jeton refusé par MBN** : le compte passe en « expiré », n'est plus synchronisé, et l'élève est prévenu
+  (notification et message dans l'appli) pour se reconnecter ;
+- **notifications** (activables dans Réglages › Notifications) : nouvelle note (clic : `#notes`), nouveau devoir
+  (clic : `#calendrier`) ; aussi connexion à l'ENT impossible (une fois par panne), puis « rétablie ».
+  Rien n'est envoyé au premier relevé ;
+- **« Déconnecter mon ENT et supprimer mes données »** : `ent_disconnect()` retire le jeton et efface emploi du
+  temps, notes et historique ; `skolengo-sync.mjs purge` révoque le jeton chez MBN et retire du Calendrier et du
+  Classeur ce qui venait de l'ENT.
+
+Fichiers du serveur, dans `~/.config/flashcards-worker/` (chmod 600, jamais dans le dépôt) :
 
 ```
-skolengo.json                     jetons ENT et lycée (réécrit à chaque renouvellement)
-skolengo-state.json               notes et devoirs déjà connus, état de la connexion
-skolengo-share.json               { "recipients": ["identifiant" | { "user": "...", "group": 3 }] }
+.env                              SUPABASE_URL, SUPABASE_SECRET_KEY, ENT_TOKEN_KEY, ENT_LINK_PRIVATE_KEY
+skolengo-school.json              le lycée (adresse de connexion de MBN)
+skolengo-share.json               { "from": "identifiant", "recipients": ["identifiant" | { "user": "...", "group": "3" }] }
 skolengo-colloscope-groupes.json  colles de chaque groupe
 ```
 
 ```
-tools/supabase-skolengo.sql         table sync_runs et fonction request_sync (à lancer dans le SQL Editor)
-server/skolengo-sync.mjs            run [--source auto|manuel] [--dry] | import | import-supabase | status
-server/flashcards-skolengo.service  une synchronisation (flock : une seule à la fois)
+tools/supabase-skolengo.sql         table sync_runs (à lancer dans le SQL Editor)
+tools/supabase-ent.sql              ent_accounts, ent_links, ent_purges et leurs fonctions (ensuite)
+server/skolengo-sync.mjs            run --all | run --source manuel | link | purge | keys | status
+server/flashcards-skolengo.service  passage du minuteur (tous les comptes)
 server/flashcards-skolengo.timer    toutes les 4 heures
+js/entlink.js                       Réglages › Mon ENT, favori et retour de MBN
 ```
 
-- Installation : `sudo apt install npm`, `cd server && npm ci`, puis
+- Installation : `sudo apt install npm`, `cd server && npm ci`, `node server/skolengo-sync.mjs keys` (crée les
+  clés et affiche la clé publique à mettre dans `js/entlink.js`), puis
   `sudo cp server/flashcards-skolengo.service server/flashcards-skolengo.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-skolengo.timer`.
-- Nouveau jeton : `node server/skolengo-sync.mjs import --username <identifiant>`, puis coller le texte de scolengo-token.
-- Essai sans rien écrire : `node server/skolengo-sync.mjs run --dry` ; état du jeton : `node server/skolengo-sync.mjs status`.
-- Journal : `journalctl -u flashcards-skolengo` (minuteur) et `journalctl -u flashcards-pdf` (bouton « Actualiser »).
+- Ouvrir la connexion : fonction `entConnect` d'un compte (phase de test), puis `ent_open = true` dans `app_config`.
+- Essai sans rien écrire : `node server/skolengo-sync.mjs run --all --only <identifiant> --dry` ;
+  état : `node server/skolengo-sync.mjs status`.
+- Journal : `journalctl -u flashcards-skolengo` (minuteur) et `journalctl -u flashcards-pdf` (connexions, « Actualiser »).

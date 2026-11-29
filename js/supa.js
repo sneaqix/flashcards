@@ -1,7 +1,7 @@
 // Comptes et données sur Supabase (sans bibliothèque : appels directs à son API).
 // SupaStore imite l'objet GitHub (getFile, putFile, getBinary, deleteFile) : le reste de l'appli
 // lit et écrit ses « fichiers » JSON de la même façon, mais dans la table docs du compte connecté.
-import { GitHubError } from './github.js?v=20261129123311';
+import { GitHubError } from './github.js?v=20261129160354';
 
 export const SUPABASE_URL = 'https://nqrnqpoklbcfncyxagcz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_filQAlr3dYL3jmKZ3UlrGQ_H2FdZGUF';
@@ -51,6 +51,11 @@ async function call(method, path, { body, token, headers = {}, raw = false } = {
   if (res.status === 204) return null;
   const text = await res.text();
   return text ? JSON.parse(text) : null;
+}
+
+// Fonction de la base appelée sans être connecté (retour du favori « Connexion ENT », js/entlink.js).
+export function publicRpc(name, body = {}) {
+  return call('POST', '/rest/v1/rpc/' + name, { body });
 }
 
 // ---------- Comptes ----------

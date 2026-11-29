@@ -1,6 +1,7 @@
 # Synchronisation Skolengo (server/skolengo-sync.mjs) : emploi du temps, devoirs, notes.
-# Lancé toutes les 4 heures par flashcards-skolengo.timer ; le bouton « Actualiser » du site passe par
-# flashcards-pdf (Realtime), avec le même verrou : jamais deux synchronisations en même temps.
+# Lancé toutes les 4 heures par flashcards-skolengo.timer : chaque compte dont l'ENT est connecté, un à la
+# fois, avec 30 s de pause entre deux. Le bouton « Actualiser » du site passe par flashcards-pdf (Realtime) ;
+# le script garantit lui-même un seul passage à la fois par compte.
 # Installation : voir flashcards-skolengo.timer.
 # Journal :      journalctl -u flashcards-skolengo
 [Unit]
@@ -14,9 +15,10 @@ User=louison
 Group=louison
 WorkingDirectory=/home/louison
 ExecStartPre=/usr/bin/mkdir -p /home/louison/.cache/flashcards-skolengo
-ExecStart=/usr/bin/flock -w 600 /home/louison/.cache/flashcards-skolengo/lock /usr/bin/node /home/louison/flashcards/server/skolengo-sync.mjs run --source auto
+ExecStart=/usr/bin/flock -w 600 /home/louison/.cache/flashcards-skolengo/lock /usr/bin/node /home/louison/flashcards/server/skolengo-sync.mjs run --all
 Environment=LANG=fr_FR.UTF-8 TZ=Europe/Paris
-TimeoutStartSec=1200
+# Une quarantaine de comptes : environ 40 minutes.
+TimeoutStartSec=3h
 SyslogIdentifier=flashcards-skolengo
 NoNewPrivileges=yes
 PrivateTmp=yes

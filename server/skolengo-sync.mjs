@@ -1,26 +1,32 @@
 #!/usr/bin/env node
-// Synchronisation Skolengo (Mon Bureau Numérique) faite par le serveur de la classe.
-// Remplace le robot GitHub (tools/edt.mjs + supa.mjs pull/push/share) et le script du PC (skolengo-pc.ps1).
+// Synchronisation Skolengo (Mon Bureau Numérique) faite par le serveur de la classe, pour chaque compte qui a
+// connecté son ENT (Réglages › Mon ENT). Aucun mot de passe ENT ne passe par ici : seulement des jetons.
 //
-//   node server/skolengo-sync.mjs run [--source auto|manuel] [--dry] [--force-refresh]
-//       Renouvelle le jeton ENT si besoin, lit l'emploi du temps, les devoirs (et leurs pièces jointes) et
-//       les notes, puis écrit dans le compte seulement ce qui a changé. Partage ensuite l'emploi du temps
-//       avec les camarades. Notifications : nouvelle note, nouveau devoir, connexion à l'ENT en échec.
-//       --source manuel : traite les demandes du bouton « Actualiser » (rien à faire s'il n'y en a pas).
-//       --dry : affiche ce qui changerait, sans rien écrire dans Supabase ni envoyer de notification.
-//   node server/skolengo-sync.mjs import --username <identifiant>    (texte de scolengo-token collé sur l'entrée)
-//   node server/skolengo-sync.mjs import-supabase --username <identifiant>   (reprend edt/auth.json du compte)
-//   node server/skolengo-sync.mjs status
+//   node server/skolengo-sync.mjs run --all [--only <identifiant>] [--dry]     (minuteur, toutes les 4 heures)
+//       Un compte à la fois, avec une pause entre chaque, pour ne pas surcharger l'ENT.
+//   node server/skolengo-sync.mjs run --source manuel                         (bouton « Actualiser », connexion)
+//       Traite les demandes en attente de la table sync_runs.
+//   node server/skolengo-sync.mjs link                                        (retour du favori « Connexion ENT »)
+//       Échange les codes de connexion reçus (table ent_links) contre les jetons, ici et nulle part ailleurs.
+//   node server/skolengo-sync.mjs purge                                       (« Déconnecter mon ENT »)
+//       Révoque les jetons chez MBN, retire du calendrier et du classeur ce qui venait de l'ENT.
+//   node server/skolengo-sync.mjs keys            crée les clés manquantes dans .env, affiche la clé publique
+//   node server/skolengo-sync.mjs migrate --username <identifiant>   reprend l'ancien jeton (skolengo.json)
+//   node server/skolengo-sync.mjs status          comptes connectés (sans nom ni donnée personnelle)
+//   Options : --dry (rien d'écrit ni envoyé, sauf le jeton s'il est renouvelé), --force-refresh.
 //
-// Toujours lancer sous flock (voir server/flashcards-skolengo.service) : une seule synchronisation à la fois,
-// sinon deux renouvellements du jeton en même temps en invalideraient un.
+// Sécurité :
+//   - jetons et état des notifications chiffrés en AES-256-GCM (clé ENT_TOKEN_KEY, seulement dans .env),
+//     liés au compte (un jeton recopié sur la ligne d'un autre compte ne se déchiffre pas) ;
+//   - le code de connexion arrive chiffré par le navigateur (RSA-OAEP, clé privée ENT_LINK_PRIVATE_KEY) ;
+//   - journaux : un repère anonyme par compte (#abc123) et des compteurs ; jamais de nom, de note ni de jeton.
 //
 // Fichiers (dossier ~/.config/flashcards-worker, chmod 600, jamais dans le dépôt) :
-//   .env                          SUPABASE_URL, SUPABASE_SECRET_KEY
-//   skolengo.json                 jetons ENT + lycée + identifiant du compte (réécrit à chaque renouvellement)
-//   skolengo-state.json           notes et devoirs déjà connus (notifications), état de la connexion
-//   skolengo-share.json           { "recipients": ["identifiant" | { "user": "...", "group": 3 }] }
+//   .env                          SUPABASE_URL, SUPABASE_SECRET_KEY, ENT_TOKEN_KEY, ENT_LINK_PRIVATE_KEY
+//   skolengo-school.json          le lycée (adresse de connexion de MBN)
+//   skolengo-share.json           { "from": "identifiant", "recipients": ["identifiant" | { "user": "...", "group": "3" }] }
 //   skolengo-colloscope-groupes.json   { "3": [{ id, date, start, end, mat, teacher, room }] }
+//   spool/                        jeton renouvelé pas encore enregistré dans Supabase (coupure réseau)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,49 +37,95 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CONF = process.env.FC_WORKER_DIR || path.join(os.homedir(), '.config/flashcards-worker');
-const TOKEN_FILE = path.join(CONF, 'skolengo.json');
-const STATE_FILE = path.join(CONF, 'skolengo-state.json');
+const ENV_FILE = path.join(CONF, '.env');
+const SCHOOL_FILE = path.join(CONF, 'skolengo-school.json');
 const SHARE_FILE = path.join(CONF, 'skolengo-share.json');
 const GROUPS_FILE = path.join(CONF, 'skolengo-colloscope-groupes.json');
+const SPOOL = path.join(CONF, 'spool');
+const OLD_TOKEN_FILE = path.join(CONF, 'skolengo.json');
+const OLD_STATE_FILE = path.join(CONF, 'skolengo-state.json');
 const NOTIFY_LOCK = path.join(os.homedir(), '.cache/flashcards-notify/lock');
+const PAUSE_MS = 30000;          // entre deux comptes (minuteur)
+const LEASE_MS = 15 * 60000;     // un passage bloque le compte au plus 15 minutes
+const CONSENT_VERSION = 1;
 
+const require = createRequire(path.join(HERE, 'package.json'));
 const args = process.argv.slice(2);
 const cmd = args[0];
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const dry = args.includes('--dry');
 const log = (...a) => console.log(...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function die(msg) { console.error('ERREUR ' + msg); process.exit(2); }
 
 // ---------- Fichiers privés du serveur ----------
 function checkPrivate(file) {
   if (fs.existsSync(file) && fs.statSync(file).mode & 0o077) die(file + ' est lisible par d\'autres comptes : lance « chmod 600 ' + file + ' ».');
 }
-function loadEnv() {
-  const file = path.join(CONF, '.env');
-  if (!fs.existsSync(file)) die('Fichier de configuration absent : ' + file);
-  checkPrivate(file);
+function readEnvFile() {
+  if (!fs.existsSync(ENV_FILE)) die('Fichier de configuration absent : ' + ENV_FILE);
+  checkPrivate(ENV_FILE);
   const env = {};
-  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+  for (const line of fs.readFileSync(ENV_FILE, 'utf8').split('\n')) {
     const t = line.trim();
     if (!t || t.startsWith('#') || !t.includes('=')) continue;
     const i = t.indexOf('=');
     env[t.slice(0, i).trim()] = t.slice(i + 1).trim().replace(/^(['"])(.*)\1$/, '$2');
   }
+  return env;
+}
+function loadEnv() {
+  const env = readEnvFile();
   const url = (env.SUPABASE_URL || '').replace(/\/+$/, '');
-  if (!url.startsWith('https://') || !env.SUPABASE_SECRET_KEY) die('SUPABASE_URL et SUPABASE_SECRET_KEY sont obligatoires dans ' + file);
-  return { url, key: env.SUPABASE_SECRET_KEY };
+  if (!url.startsWith('https://') || !env.SUPABASE_SECRET_KEY) die('SUPABASE_URL et SUPABASE_SECRET_KEY sont obligatoires dans ' + ENV_FILE);
+  return { url, key: env.SUPABASE_SECRET_KEY, tokenKey: env.ENT_TOKEN_KEY || '', linkKey: env.ENT_LINK_PRIVATE_KEY || '' };
 }
 const readJson = (file, fallback = null) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; } };
-// Écriture atomique, lisible seulement par ce compte (un jeton à moitié écrit serait perdu pour de bon).
+// Écriture atomique, lisible seulement par ce compte.
 function writePrivate(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = file + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 1) + '\n', { mode: 0o600 });
+  fs.writeFileSync(tmp, typeof value === 'string' ? value : JSON.stringify(value, null, 1) + '\n', { mode: 0o600 });
   fs.chmodSync(tmp, 0o600);
   fs.renameSync(tmp, file);
 }
 
 const ENV = loadEnv();
+
+// ---------- Chiffrement ----------
+let keyCache = null;
+function KEYS() {
+  if (keyCache) return keyCache;
+  const raw = Buffer.from(ENV.tokenKey, 'base64');
+  if (raw.length !== 32) die('ENT_TOKEN_KEY absente ou invalide dans ' + ENV_FILE + ' : lance « node server/skolengo-sync.mjs keys ».');
+  const sub = (info) => Buffer.from(crypto.hkdfSync('sha256', raw, Buffer.alloc(0), info, 32));
+  keyCache = { enc: sub('flashcards-ent chiffrement v1'), mac: sub('flashcards-ent empreinte v1') };
+  return keyCache;
+}
+// kind : 'token' ou 'state'. Le compte et le type font partie du chiffrement (données associées).
+function seal(uid, kind, obj) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', KEYS().enc, iv);
+  c.setAAD(Buffer.from('ent:' + kind + ':' + uid));
+  const ct = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final(), c.getAuthTag()]);
+  return 'v1.' + iv.toString('base64') + '.' + ct.toString('base64');
+}
+function unseal(uid, kind, text) {
+  const [v, ivb, ctb] = String(text || '').split('.');
+  if (v !== 'v1' || !ivb || !ctb) throw new Error('format chiffré inconnu');
+  const buf = Buffer.from(ctb, 'base64');
+  const d = crypto.createDecipheriv('aes-256-gcm', KEYS().enc, Buffer.from(ivb, 'base64'));
+  d.setAAD(Buffer.from('ent:' + kind + ':' + uid));
+  d.setAuthTag(buf.subarray(buf.length - 16));
+  return JSON.parse(Buffer.concat([d.update(buf.subarray(0, buf.length - 16)), d.final()]).toString('utf8'));
+}
+const entRef = (sub) => crypto.createHmac('sha256', KEYS().mac).update('ent-sub:' + sub).digest('hex');
+// Repère anonyme d'un compte dans les journaux.
+const ref = (uid) => '#' + crypto.createHash('sha256').update('journal:' + uid).digest('hex').slice(0, 6);
+function linkPrivateKey() {
+  if (!ENV.linkKey) die('ENT_LINK_PRIVATE_KEY absente de ' + ENV_FILE + ' : lance « node server/skolengo-sync.mjs keys ».');
+  return crypto.createPrivateKey({ key: Buffer.from(ENV.linkKey, 'base64'), format: 'der', type: 'pkcs8' });
+}
 
 // ---------- API Supabase (clé secrète) ----------
 async function api(method, p, body, extra = {}) {
@@ -87,9 +139,14 @@ async function api(method, p, body, extra = {}) {
 }
 const q = encodeURIComponent;
 const enc = (p) => p.split('/').map(q).join('/');
+const nowIso = () => new Date().toISOString();
 
 async function profileOf(username) {
   const rows = await api('GET', '/rest/v1/profiles?select=id,username,features&username=eq.' + q(String(username || '').toLowerCase()));
+  return rows[0] || null;
+}
+async function profileById(uid) {
+  const rows = await api('GET', '/rest/v1/profiles?select=id,username,features&id=eq.' + uid);
   return rows[0] || null;
 }
 async function getDoc(uid, p) {
@@ -98,7 +155,7 @@ async function getDoc(uid, p) {
 }
 // Écriture avec contrôle de version (comme le site) : false si le document a changé entre-temps.
 async function putDoc(uid, p, content, version) {
-  const now = new Date().toISOString();
+  const now = nowIso();
   const rows = version == null
     ? await api('POST', '/rest/v1/docs?on_conflict=user_id,path', { user_id: uid, path: p, content, updated_at: now }, { Prefer: 'resolution=ignore-duplicates,return=representation' })
     : await api('PATCH', '/rest/v1/docs?user_id=eq.' + uid + '&path=eq.' + q(p) + '&version=eq.' + version,
@@ -111,7 +168,7 @@ const parse = (doc, fallback) => { try { return doc ? JSON.parse(doc.content) : 
 const VOLATILE = new Set(['updated', 'errorAt', 'diag', 'tries']);
 const significant = (obj) => JSON.stringify(obj, (k, v) => (VOLATILE.has(k) ? undefined : v));
 
-const written = [];
+let written = []; // documents écrits pendant le passage du compte en cours
 // Document écrit seulement par ce script (emploi du temps, notes) : remplacé s'il a vraiment changé.
 async function saveOwned(uid, p, build) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -147,34 +204,41 @@ async function storedFiles(uid, prefix) {
   const out = new Map();
   for (let offset = 0; ; offset += 1000) {
     const rows = await api('POST', '/storage/v1/object/list/files', { prefix: uid + '/' + prefix, limit: 1000, offset });
-    rows.forEach((r) => out.set(prefix + r.name, (r.metadata && r.metadata.size) || null));
+    rows.forEach((r) => { if (r.id) out.set(prefix + r.name, (r.metadata && r.metadata.size) || null); });
     if (rows.length < 1000) return out;
   }
 }
 async function upload(uid, rel, buf, mime) {
-  if (dry) { log('[essai] enverrait le fichier', rel); return; }
+  if (dry) { log('[essai] enverrait un fichier'); return; }
   await api('POST', '/storage/v1/object/files/' + uid + '/' + enc(rel), buf, { 'Content-Type': mime || 'application/octet-stream' });
 }
 async function download(uid, rel) {
   const res = await fetch(ENV.url + '/storage/v1/object/authenticated/files/' + uid + '/' + enc(rel), { headers: { apikey: ENV.key }, signal: AbortSignal.timeout(60000) });
-  if (!res.ok) throw new Error('lecture de ' + rel + ' : ' + res.status);
+  if (!res.ok) throw new Error('lecture d\'un fichier : ' + res.status);
   return Buffer.from(await res.arrayBuffer());
 }
 
 // ---------- Notifications (server/notify.mjs push) ----------
-const notifications = [];
-function sendNotification(uid, payload) {
-  if (dry) { log('[essai] notification :', payload.title, '·', payload.body); return Promise.resolve(); }
+// kind : libellé neutre pour le journal (le titre contient la note : il n'y est jamais écrit).
+function sendNotification(uid, kind, payload) {
+  if (dry) { log('[essai] notification ' + kind + ' :', payload.title, '·', payload.body); return Promise.resolve(); }
   fs.mkdirSync(path.dirname(NOTIFY_LOCK), { recursive: true });
   return new Promise((resolve) => {
     execFile('flock', ['-w', '120', NOTIFY_LOCK, process.execPath, path.join(HERE, 'notify.mjs'), 'push', uid, JSON.stringify(payload)],
       { timeout: 150000, env: { HOME: os.homedir(), PATH: process.env.PATH, LANG: process.env.LANG || 'fr_FR.UTF-8', TZ: 'Europe/Paris' } },
-      (err, stdout, stderr) => {
-        const out = (String(stdout || '') + String(stderr || '')).trim();
-        log('Notification « ' + payload.title + ' » :', err ? 'échec (' + (out || err.message).slice(0, 200) + ')' : (out.split('\n').pop() || 'envoyée').slice(0, 200));
+      (err, stdout) => {
+        const out = String(stdout || '');
+        const sent = (out.match(/→ 20\d/g) || []).length;
+        log(ref(uid) + ' notification ' + kind + ' :', err ? 'échec' : /Aucun appareil/.test(out) ? 'aucun appareil abonné' : sent + ' appareil(s)');
         resolve();
       });
   });
+}
+// Types de notifications choisis dans Réglages › Notifications (notes et devoirs activés par défaut).
+async function notifPrefs(uid) {
+  const cfg = parse(await getDoc(uid, 'notifications/config.json'), null);
+  const s = (cfg && cfg.settings) || {};
+  return { notes: !(s.notes && s.notes.on === false), devoirs: !(s.devoirs && s.devoirs.on === false) };
 }
 
 // ---------- Outils repris de tools/edt.mjs ----------
@@ -244,6 +308,23 @@ function applyColles(lessons, colles) {
   const hide = plain(colles.hideTitle || 'COLLES TSI');
   for (let i = lessons.length - 1; i >= 0; i--) if (lessons[i].colle || plain(lessons[i].title) === hide) lessons.splice(i, 1);
   for (const k of colles.colles) lessons.push(colleLesson(k));
+}
+// Colles d'un compte : son edt/colles.json s'il en a un, sinon celles de son groupe (choisi dans
+// Réglages › Mon ENT, ou indiqué dans skolengo-share.json).
+const shareCfg = () => readJson(SHARE_FILE) || {};
+const shareList = () => (shareCfg().recipients || []).map((r) => (typeof r === 'string' ? { user: r, group: null } : r));
+async function collesFor(uid) {
+  const own = parse(await getDoc(uid, 'edt/colles.json'), null);
+  if (own && Array.isArray(own.colles)) return own;
+  let group = (parse(await getDoc(uid, 'edt/groupe.json'), {}) || {}).group;
+  if (group == null) {
+    const prof = await profileById(uid);
+    const r = prof && shareList().find((x) => String(x.user).toLowerCase() === prof.username);
+    group = r && r.group;
+  }
+  if (group == null || group === '') return null;
+  const groups = readJson(GROUPS_FILE) || {};
+  return { group: String(group), hideTitle: 'COLLES TSI', colles: groups[String(group)] || [] };
 }
 
 // ---------- Calendrier : devoirs de l'ENT et colles (on n'ajoute que ce qui manque) ----------
@@ -422,31 +503,32 @@ async function fetchNotes(user, student) {
   return { periods };
 }
 
-// ---------- Partage de l'emploi du temps avec les camarades ----------
+// ---------- Partage de l'emploi du temps avec les camarades (sans ENT connecté) ----------
 async function share(edt, agenda, colles) {
-  const cfg = readJson(SHARE_FILE);
-  const list = ((cfg && cfg.recipients) || []).map((r) => (typeof r === 'string' ? { user: r, group: null } : r));
-  if (!list.length) { log('Partage : aucun compte avec qui partager.'); return 0; }
+  const list = shareList();
+  if (!list.length) return 0;
   const groups = readJson(GROUPS_FILE) || {};
   const ownGroup = colles && colles.group != null ? String(colles.group) : null;
   const today = todayParis();
   const ent = (agenda.items || []).filter((it) => it.src === 'ent' && !it.done && (it.date || '') >= today);
   const ownColles = (agenda.items || []).filter((it) => it.src === 'colloscope' && !it.done && (it.date || '') >= today);
+  const profs = [];
+  for (const r of list) { const p = await profileOf(r.user); if (p) profs.push({ r, p }); else log('Partage : un compte de skolengo-share.json est introuvable.'); }
+  // Les camarades qui ont connecté leur propre ENT reçoivent le leur.
+  const linked = profs.length ? new Set((await api('GET', '/rest/v1/ent_accounts?select=user_id&user_id=in.(' + profs.map((x) => x.p.id).join(',') + ')')).map((x) => x.user_id)) : new Set();
   let changedAccounts = 0;
-  for (const r of list) {
-    const name = r.user;
+  for (const { r, p: prof } of profs) {
+    const uid = prof.id;
+    if (linked.has(uid)) continue;
     const group = r.group != null ? String(r.group) : ownGroup;
     // Même groupe : mon emploi du temps tel quel ; autre groupe : ses propres colles à la place des miennes.
     let e = edt, shared = [...ownColles, ...ent];
     if (group !== ownGroup) {
       const gc = groups[group] || [];
-      if (!gc.length) log('Partage : aucune colle connue pour le groupe ' + group + ' (' + name + ')');
+      if (!gc.length) log('Partage ' + ref(uid) + ' : aucune colle connue pour son groupe');
       e = { ...edt, lessons: [...(edt.lessons || []).filter((l) => !l.colle), ...gc.map(colleLesson)].sort((a, b) => a.start.localeCompare(b.start)) };
       shared = [...gc.filter((k) => k.date >= today).map((k) => colleItem(k)), ...ent];
     }
-    const prof = await profileOf(name);
-    if (!prof) { log('Partage : compte introuvable :', name); continue; }
-    const uid = prof.id;
     let changed = await saveOwned(uid, 'edt/edt.json', () => e);
     if (!(prof.features && prof.features.edt)) {
       if (!dry) await api('PATCH', '/rest/v1/profiles?id=eq.' + uid, { features: { ...(prof.features || {}), edt: true } }, { Prefer: 'return=minimal' });
@@ -463,7 +545,7 @@ async function share(edt, agenda, colles) {
       return add.length > 0;
     });
     if (changed || added) changedAccounts++;
-    log('Partage ' + name + ' : emploi du temps ' + (changed ? 'mis à jour' : 'inchangé') + ', ' + added + ' élément(s) ajouté(s) au calendrier.');
+    log('Partage ' + ref(uid) + ' : emploi du temps ' + (changed ? 'mis à jour' : 'inchangé') + ', ' + added + ' élément(s) ajouté(s) au calendrier.');
   }
   return changedAccounts;
 }
@@ -488,63 +570,106 @@ function newHomework(state, homework) {
   return out;
 }
 function dueText(due) {
-  const d = new Date(due);
-  return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(d);
+  return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(due));
 }
 
-// ---------- Synchronisation ----------
-async function sync(uid, tok, state) {
-  const require = createRequire(path.join(HERE, 'package.json'));
+// ---------- Jetons d'un compte ----------
+// Le jeton de renouvellement change à chaque fois : il est écrit d'abord dans spool/ (sur le disque, chiffré),
+// puis dans Supabase. Si Supabase ne répond pas, le passage suivant reprend celui du spool.
+const spoolFile = (uid) => path.join(SPOOL, uid + '.json');
+function completeTokenSet(t, old) {
+  t = JSON.parse(JSON.stringify(t));
+  for (const k of ['refresh_token', 'id_token', 'scope']) if (!t[k] && old && old[k]) t[k] = old[k];
+  if (!t.token_type) t.token_type = 'Bearer';
+  if (!(t.expires_at > Date.now() / 1000)) {
+    let exp = 0;
+    try { exp = JSON.parse(Buffer.from(String(t.access_token).split('.')[1], 'base64url').toString()).exp || 0; } catch (e) { /* jeton opaque */ }
+    t.expires_at = exp > Date.now() / 1000 ? exp : Math.floor(Date.now() / 1000) + 3600;
+  }
+  return t;
+}
+async function storeToken(acc, t) {
+  const sealed = seal(acc.uid, 'token', t);
+  writePrivate(spoolFile(acc.uid), { gen: acc.gen, token_enc: sealed, at: Date.now() });
+  const rows = await api('PATCH', '/rest/v1/ent_accounts?user_id=eq.' + acc.uid + '&token_gen=eq.' + acc.gen,
+    { token_enc: sealed, refreshed_at: nowIso() }, { Prefer: 'return=representation' });
+  if (!rows.length) { acc.replaced = true; log(ref(acc.uid) + ' connexion remplacée ou supprimée pendant le passage : jeton renouvelé abandonné.'); }
+  fs.rmSync(spoolFile(acc.uid), { force: true });
+}
+// Jeton du spool laissé par un passage précédent (même connexion) : il est plus récent que celui de Supabase.
+async function recoverSpool(uid, row) {
+  const s = readJson(spoolFile(uid));
+  if (!s) return row.token_enc;
+  if (s.gen !== row.token_gen) { fs.rmSync(spoolFile(uid), { force: true }); return row.token_enc; }
+  log(ref(uid) + ' jeton renouvelé repris du disque.');
+  await api('PATCH', '/rest/v1/ent_accounts?user_id=eq.' + uid + '&token_gen=eq.' + row.token_gen, { token_enc: s.token_enc, refreshed_at: new Date(s.at).toISOString() }, { Prefer: 'return=minimal' });
+  fs.rmSync(spoolFile(uid), { force: true });
+  return s.token_enc;
+}
+function readSchool() {
+  checkPrivate(SCHOOL_FILE);
+  const s = readJson(SCHOOL_FILE);
+  if (!s || !s.id || !s.emsOIDCWellKnownUrl) die('Lycée inconnu (' + SCHOOL_FILE + ') : lance d\'abord « migrate ».');
+  return s;
+}
+async function oidClient(school) {
+  const { Skolengo } = require('scolengo-api');
+  let err = null;
+  for (let i = 0; i < 3; i++) {
+    try { return await Skolengo.getOIDClient(school); } catch (e) { err = e; await sleep(4000); }
+  }
+  throw new Error('adresse de connexion de MBN injoignable (' + ((err && err.message) || err) + ')');
+}
+async function revokeTokens(school, t) {
+  try {
+    const oid = await oidClient(school);
+    if (t.refresh_token) await oid.revoke(t.refresh_token, 'refresh_token');
+    if (t.access_token) await oid.revoke(t.access_token, 'access_token').catch(() => {});
+    return true;
+  } catch (e) { log('Révocation chez MBN impossible :', String(e.message || e).slice(0, 120)); return false; }
+}
+
+// ---------- Synchronisation d'un compte ----------
+async function sync(acc, state) {
+  const { uid } = acc;
   const { Skolengo } = require('scolengo-api');
   deckIndex = parse(await getDoc(uid, 'decks/index.json'), { matieres: [] });
-  const colles = parse(await getDoc(uid, 'edt/colles.json'), null);
+  const colles = await collesFor(uid);
   const now = new Date();
   const monday = new Date(now.getTime() - ((now.getDay() + 6) % 7) * day);
   const start = iso(new Date(monday.getTime() - 7 * day));          // semaine précédente
   const end = iso(new Date(monday.getTime() + (8 * 7 - 1) * day)); // et huit semaines à venir
   const summary = {};
 
-  let oidErr = '', user, student, agendas;
+  let user, student, agendas, oidErr = '';
   try {
-    // Client OpenID Connect (nécessaire pour renouveler le jeton) : quelques essais, l'adresse répond parfois mal.
     let oid = null;
-    for (let i = 0; i < 3 && !oid; i++) {
-      try { oid = await Skolengo.getOIDClient(tok.school); } catch (e) { oidErr = (e && e.message) || String(e); await new Promise((r) => setTimeout(r, 4000)); }
-    }
-    if (!oid) log('Client OpenID Connect indisponible (' + tok.school.emsOIDCWellKnownUrl + ') :', oidErr);
-    user = new Skolengo(oid, tok.school, tok.tokenSet, {
+    try { oid = await oidClient(acc.school); } catch (e) { oidErr = e.message; log('Client OpenID Connect indisponible :', oidErr); }
+    user = new Skolengo(oid, acc.school, acc.tokenSet, {
       onTokenRefresh: (tokenSet) => {
-        // Le jeton de renouvellement change à chaque fois : on l'enregistre tout de suite.
-        // Comme skolengo-pc.ps1 : champs absents de la réponse repris de l'ancien jeton,
-        // durée de validité lue dans le jeton lui-même si le serveur ne la donne pas.
-        const old = tok.tokenSet;
-        const t = JSON.parse(JSON.stringify(tokenSet));
-        for (const k of ['refresh_token', 'id_token', 'scope']) if (!t[k] && old[k]) t[k] = old[k];
-        if (!t.token_type) t.token_type = 'Bearer';
-        if (!(t.expires_at > Date.now() / 1000)) {
-          let exp = 0;
-          try { exp = JSON.parse(Buffer.from(String(t.access_token).split('.')[1], 'base64url').toString()).exp || 0; } catch (e) { /* jeton opaque */ }
-          t.expires_at = exp > Date.now() / 1000 ? exp : Math.floor(Date.now() / 1000) + 3600;
-        }
-        tok.tokenSet = t;
+        const t = completeTokenSet(tokenSet, acc.tokenSet);
+        acc.tokenSet = t;
         if (user) user.tokenSet = t; // un second renouvellement (réponse 401) repart du jeton complet
-        tok.refreshedAt = Date.now();
-        writePrivate(TOKEN_FILE, tok);
-        log('Jeton ENT renouvelé, valable jusqu\'au', new Date((tok.tokenSet.expires_at || 0) * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }) + '.');
+        acc.saving = acc.saving.then(() => storeToken(acc, t)).catch((e) => { acc.saveError = e; log(ref(uid) + ' jeton renouvelé : enregistrement dans Supabase impossible (gardé sur le disque) :', e.message); });
+        log(ref(uid) + ' jeton ENT renouvelé.');
       },
     });
     // Renouvelle le jeton s'il expire bientôt (le jeton de renouvellement reste ainsi valide).
-    const exp = tok.tokenSet.expires_at || 0;
+    const exp = acc.tokenSet.expires_at || 0;
     if (args.includes('--force-refresh') || exp * 1000 < Date.now() + 10 * 60000) await user.refreshToken();
+    await acc.saving;
+    if (acc.replaced) return { ok: false, replaced: true, msg: 'Connexion remplacée.', summary };
     student = user.getTokenClaims().sub;
     agendas = await user.getAgenda(student, start, end, 100);
   } catch (e) {
     const status = e && e.response && e.response.status;
-    const auth = /invalid_grant|refresh/i.test(String(e && e.message)) || status === 401;
+    // Jeton refusé par MBN (invalid_grant) : il faut se reconnecter. Un refus 401 de l'API peut être passager :
+    // il ne compte comme jeton expiré qu'au troisième passage de suite (voir syncOne).
+    const auth = e && (e.error === 'invalid_grant' || /invalid_grant/i.test(String(e.message)));
     const msg = auth
-      ? 'Jeton expiré ou révoqué : recrée-le avec scolengo-token et importe-le sur le serveur.'
-      : 'Échec de la récupération (' + (status ? 'HTTP ' + status : (e && e.message) || e) + ').' + (oidErr ? ' Détail : ' + oidErr : '');
-    log('Erreur :', msg);
+      ? 'Connexion à Mon Bureau Numérique expirée : reconnecte-la dans Réglages › Mon ENT.'
+      : 'Échec de la récupération (' + (status ? 'HTTP ' + status : String((e && e.message) || e).slice(0, 150)) + ').' + (oidErr ? ' Détail : ' + oidErr.slice(0, 150) : '');
+    log(ref(uid) + ' erreur :', auth ? 'jeton expiré ou révoqué' : msg);
     // Même sans Skolengo, le colloscope s'applique aux cours déjà connus ; les dernières données restent.
     await saveOwned(uid, 'edt/edt.json', (prev) => {
       const p = prev || { lessons: [], homework: [] };
@@ -554,10 +679,9 @@ async function sync(uid, tok, state) {
       return { ...p, lessons, error: msg, errorAt: p.error === msg && p.errorAt ? p.errorAt : Date.now() };
     });
     await saveOwned(uid, 'edt/notes.json', (prev) => (prev && prev.periods
-      ? { ...prev, error: 'Mise à jour impossible : la connexion à Mon Bureau Numérique échoue.', errorAt: prev.errorAt || Date.now() } : null));
+      ? { ...prev, error: auth ? msg : 'Mise à jour impossible : la connexion à Mon Bureau Numérique échoue.', errorAt: prev.errorAt || Date.now() } : null));
     const agenda = await agendaAfter(uid, [], colles);
-    summary.partage = await share(parse(await getDoc(uid, 'edt/edt.json'), { lessons: [], homework: [] }), agenda, colles);
-    return { ok: false, auth, msg, summary };
+    return { ok: false, auth, unauthorized: status === 401, msg, summary, edt: parse(await getDoc(uid, 'edt/edt.json'), { lessons: [], homework: [] }), agenda, colles };
   }
 
   const name = (t) => [t.title, t.lastName].filter(Boolean).join(' ') || [t.firstName, t.lastName].filter(Boolean).join(' ');
@@ -579,7 +703,7 @@ async function sync(uid, tok, state) {
   }
   applyColles(lessons, colles);
   lessons.sort((x, y) => x.start.localeCompare(y.start));
-  log('Cours :', lessons.length, '| devoirs :', homework.length, '| du', start, 'au', end);
+  log(ref(uid) + ' cours :', lessons.length, '| devoirs :', homework.length);
   summary.cours = lessons.length;
   summary.devoirs = homework.length;
 
@@ -592,12 +716,12 @@ async function sync(uid, tok, state) {
   const notes = await fetchNotes(user, student);
   let grades = [];
   if (notes.error) {
-    log('Notes : échec |', notes.tries.join(' / '));
+    log(ref(uid) + ' notes : échec (' + notes.tries.length + ' essais)');
     await saveOwned(uid, 'edt/notes.json', (prev) => ({ ...(prev || {}), periods: (prev && prev.periods) || [], source: 'api',
       error: 'L\'API de Skolengo ne donne pas encore les notes (panne de leur serveur). Nouvel essai automatique toutes les 4 heures.',
       errorAt: (prev && prev.errorAt) || Date.now(), tries: notes.tries }));
   } else {
-    log('Notes :', notes.periods.map((p) => p.label + ' ' + p.subjects.length + ' matières').join(', '));
+    log(ref(uid) + ' notes :', notes.periods.length, 'période(s)');
     await saveOwned(uid, 'edt/notes.json', () => ({ source: 'api', updated: Date.now(), periods: notes.periods }));
     const today = todayParis();
     await saveOwned(uid, 'edt/notes-history.json', (prev) => {
@@ -612,35 +736,33 @@ async function sync(uid, tok, state) {
     // Premier relevé réussi : les notes actuelles servent de point de départ (pas de notification).
     const gradesFirst = !state.gradesInit;
     grades = newGrades(state, notes.periods);
-    if (gradesFirst) { log('Premier relevé des notes : ' + grades.length + ' note(s) enregistrée(s) comme déjà connues, aucune notification.'); grades = []; }
+    if (gradesFirst) { log(ref(uid) + ' premier relevé des notes : aucune notification.'); grades = []; }
     state.gradesInit = true;
     summary.notes = notes.periods.reduce((a, p) => a + p.subjects.reduce((b, s) => b + s.evaluations.length, 0), 0);
   }
   const hwFirst = !state.homeworkInit;
   let hw = newHomework(state, homework);
-  if (hwFirst) { log('Premier relevé des devoirs : ' + hw.length + ' devoir(s) enregistré(s) comme déjà connus, aucune notification.'); hw = []; }
+  if (hwFirst) { log(ref(uid) + ' premier relevé des devoirs : aucune notification.'); hw = []; }
   state.homeworkInit = true;
-  summary.partage = await share(edt, agenda, colles);
 
-  {
-    for (const { s, x } of grades) {
-      await sendNotification(uid, {
-        title: 'Nouvelle note en ' + subjectName(s.label) + ' : ' + fmtMark(x.mark) + '/' + (x.scale ?? 20),
-        body: [x.topic || x.title, x.classAverage != null ? 'moyenne de la classe ' + fmtMark(x.classAverage) : ''].filter(Boolean).join(' · ') || 'Touche pour voir tes notes.',
-        tag: 'note-' + String(x.id).slice(0, 40), url: './#notes',
-      });
-    }
-    for (const h of hw) {
-      await sendNotification(uid, {
-        title: 'Nouveau devoir en ' + subjectName(h.subject),
-        body: (h.title || 'Devoir') + ' · pour ' + dueText(h.due),
-        tag: 'devoir-' + String(h.id).slice(0, 40), url: './#calendrier',
-      });
-    }
+  const prefs = await notifPrefs(uid);
+  if (prefs.notes) for (const { s, x } of grades) {
+    await sendNotification(uid, 'nouvelle note', {
+      title: 'Nouvelle note en ' + subjectName(s.label) + ' : ' + fmtMark(x.mark) + '/' + (x.scale ?? 20),
+      body: [x.topic || x.title, x.classAverage != null ? 'moyenne de la classe ' + fmtMark(x.classAverage) : ''].filter(Boolean).join(' · ') || 'Touche pour voir tes notes.',
+      tag: 'note-' + String(x.id).slice(0, 40), url: './#notes',
+    });
+  }
+  if (prefs.devoirs) for (const h of hw) {
+    await sendNotification(uid, 'nouveau devoir', {
+      title: 'Nouveau devoir en ' + subjectName(h.subject),
+      body: (h.title || 'Devoir') + ' · pour ' + dueText(h.due),
+      tag: 'devoir-' + String(h.id).slice(0, 40), url: './#calendrier',
+    });
   }
   summary.nouvelles_notes = grades.length;
   summary.nouveaux_devoirs = hw.length;
-  return { ok: true, summary };
+  return { ok: true, summary, edt, agenda, colles };
 }
 async function agendaAfter(uid, homework, colles) {
   await mutateDoc(uid, 'agenda.json', { version: 1, items: [], deleted: [] }, agendaMutation(homework, colles));
@@ -648,131 +770,357 @@ async function agendaAfter(uid, homework, colles) {
 }
 
 // ---------- Suivi des passages (table sync_runs, lue par le site) ----------
-async function startRuns(uid, source) {
-  const now = new Date().toISOString();
-  if (dry) return { ids: [], source };
+async function cleanStaleRuns() {
+  if (dry) return;
+  await api('DELETE', '/rest/v1/sync_runs?created_at=lt.' + q(new Date(Date.now() - 30 * day).toISOString()), undefined, { Prefer: 'return=minimal' });
   // Passage interrompu (arrêt du serveur) : signalé, pour que le site n'affiche pas « en cours » sans fin.
-  await api('PATCH', '/rest/v1/sync_runs?user_id=eq.' + uid + '&statut=eq.en_cours&started_at=lt.' + q(new Date(Date.now() - 20 * 60000).toISOString()),
-    { statut: 'erreur', erreur: 'Synchronisation interrompue.', finished_at: now }, { Prefer: 'return=minimal' });
-  const claimed = await api('PATCH', '/rest/v1/sync_runs?user_id=eq.' + uid + '&statut=eq.en_attente', { statut: 'en_cours', started_at: now }, { Prefer: 'return=representation' });
-  const ids = claimed.map((r) => r.id);
-  if (!ids.length && source === 'manuel') return null; // déjà traitée par un autre passage
-  if (!ids.length || source === 'auto') {
+  await api('PATCH', '/rest/v1/sync_runs?statut=eq.en_cours&started_at=lt.' + q(new Date(Date.now() - 20 * 60000).toISOString()),
+    { statut: 'erreur', erreur: 'Synchronisation interrompue.', finished_at: nowIso() }, { Prefer: 'return=minimal' });
+}
+async function startRuns(uid, source) {
+  if (dry) return { ids: [] };
+  const now = nowIso();
+  if (source === 'auto') {
     const [row] = await api('POST', '/rest/v1/sync_runs', { user_id: uid, source: 'auto', statut: 'en_cours', started_at: now }, { Prefer: 'return=representation' });
-    ids.push(row.id);
+    return { ids: [row.id] };
   }
-  return { ids };
+  const claimed = await api('PATCH', '/rest/v1/sync_runs?user_id=eq.' + uid + '&statut=eq.en_attente', { statut: 'en_cours', started_at: now }, { Prefer: 'return=representation' });
+  return claimed.length ? { ids: claimed.map((r) => r.id) } : null; // déjà traitée par un autre passage
 }
 async function finishRuns(runs, statut, erreur, resume) {
-  if (dry || !runs.ids.length) return;
+  if (dry || !runs || !runs.ids.length) return;
   await api('PATCH', '/rest/v1/sync_runs?id=in.(' + runs.ids.join(',') + ')',
-    { statut, erreur: erreur ? String(erreur).slice(0, 500) : null, resume: resume || null, finished_at: new Date().toISOString() }, { Prefer: 'return=minimal' });
+    { statut, erreur: erreur ? String(erreur).slice(0, 500) : null, resume: resume || null, finished_at: nowIso() }, { Prefer: 'return=minimal' });
+}
+async function failPending(uid, msg) {
+  if (dry) return;
+  await api('PATCH', '/rest/v1/sync_runs?user_id=eq.' + uid + '&statut=eq.en_attente', { statut: 'erreur', erreur: msg, finished_at: nowIso() }, { Prefer: 'return=minimal' });
 }
 
-function readToken() {
-  checkPrivate(TOKEN_FILE);
-  const tok = readJson(TOKEN_FILE);
-  if (!tok || !tok.tokenSet || !tok.tokenSet.refresh_token || !tok.school || !tok.username) {
-    die('Pas de jeton ENT sur le serveur (' + TOKEN_FILE + ') : lance « node server/skolengo-sync.mjs import --username <identifiant> ».');
-  }
-  return tok;
+// Un seul passage à la fois par compte (minuteur, bouton, connexion) : « bail » enregistré dans la base.
+async function lease(uid) {
+  const now = new Date();
+  const rows = await api('PATCH', '/rest/v1/ent_accounts?user_id=eq.' + uid + '&or=' + q('(busy_until.is.null,busy_until.lt."' + now.toISOString() + '")'),
+    { busy_until: new Date(now.getTime() + LEASE_MS).toISOString() }, { Prefer: 'return=representation' });
+  return rows[0] || null;
 }
-function readState() {
-  checkPrivate(STATE_FILE);
-  const s = readJson(STATE_FILE);
-  return { grades: {}, homework: [], failure: null, gradesInit: false, homeworkInit: false, ...(s || {}) };
+const release = (uid) => api('PATCH', '/rest/v1/ent_accounts?user_id=eq.' + uid, { busy_until: null }, { Prefer: 'return=minimal' }).catch(() => {});
+const accountRow = async (uid) => (await api('GET', '/rest/v1/ent_accounts?select=user_id,statut,token_gen&user_id=eq.' + uid))[0] || null;
+
+const emptyState = () => ({ grades: {}, homework: [], failure: null, gradesInit: false, homeworkInit: false });
+
+// source : 'auto' (minuteur) ou 'manuel' (bouton « Actualiser » ou première synchronisation après connexion).
+async function syncOne(uid, source, shareFrom) {
+  let row = await lease(uid);
+  if (!row && source === 'manuel') {
+    // Passage du minuteur en cours sur ce compte : on attend qu'il finisse (au plus 5 minutes).
+    for (let i = 0; i < 30 && !row; i++) {
+      if (!(await accountRow(uid))) break;
+      await sleep(10000);
+      row = await lease(uid);
+    }
+  }
+  if (!row) {
+    if (source === 'manuel') {
+      const a = await accountRow(uid);
+      await failPending(uid, a ? 'Synchronisation déjà en cours, réessaie dans quelques minutes.' : 'ENT non connecté.');
+    }
+    return 'occupé';
+  }
+  try {
+    if (row.statut !== 'actif') {
+      if (source === 'manuel') await failPending(uid, 'Ta connexion à Mon Bureau Numérique a expiré : reconnecte-la dans Réglages › Mon ENT.');
+      return 'expiré';
+    }
+    const runs = await startRuns(uid, source);
+    if (!runs && !dry) return 'rien';
+    written = [];
+    log(ref(uid) + ' synchronisation (' + source + (dry ? ', essai' : '') + ')');
+    let tokenSet, state;
+    try {
+      tokenSet = unseal(uid, 'token', await recoverSpool(uid, row));
+      state = row.state_enc ? { ...emptyState(), ...unseal(uid, 'state', row.state_enc) } : emptyState();
+    } catch (e) {
+      log(ref(uid) + ' jeton illisible :', e.message);
+      await finishRuns(runs, 'erreur', 'Jeton illisible sur le serveur : reconnecte ton ENT.', null);
+      return 'erreur';
+    }
+    const acc = { uid, gen: row.token_gen, school: readSchool(), tokenSet, saving: Promise.resolve(), replaced: false };
+    let res;
+    try {
+      res = await sync(acc, state);
+      await acc.saving;
+    } catch (e) {
+      log(ref(uid) + ' ERREUR', String(e.message).slice(0, 300));
+      await acc.saving;
+      await finishRuns(runs, 'erreur', 'Erreur du serveur : ' + e.message, null);
+      return 'erreur';
+    }
+    if (acc.replaced || res.replaced) { await finishRuns(runs, 'erreur', 'Connexion à l\'ENT remplacée pendant la synchronisation.', null); return 'remplacé'; }
+    // Connexion à l'ENT : une seule notification par panne, puis « rétablie ».
+    // Le week-end, l'ENT est en sourdine : seul un jeton expiré est signalé.
+    const upd = { last_try_at: nowIso() };
+    if (!res.ok) {
+      const f = state.failure || { since: Date.now(), count: 0, notified: false };
+      f.count++;
+      f.c401 = res.unauthorized ? (f.c401 || 0) + 1 : 0;
+      if (f.c401 >= 3) { res.auth = true; res.msg = 'Connexion à Mon Bureau Numérique expirée : reconnecte-la dans Réglages › Mon ENT.'; }
+      if (!f.notified && (res.auth || (f.count >= 2 && !inSourdine()))) {
+        await sendNotification(uid, 'connexion ENT en échec', res.auth
+          ? { title: 'Reconnecte ton ENT', body: 'Ta connexion à Mon Bureau Numérique a expiré : reconnecte-la dans Réglages › Mon ENT.', tag: 'ent-erreur', url: './#parametres' }
+          : { title: 'Connexion à Mon Bureau Numérique impossible', body: res.msg.slice(0, 200), tag: 'ent-erreur', url: './#notes' });
+        f.notified = !dry;
+      }
+      state.failure = f;
+      if (res.auth) { upd.statut = 'expiré'; upd.erreur = res.msg; }
+    } else {
+      if (state.failure && state.failure.notified) {
+        await sendNotification(uid, 'connexion ENT rétablie', { title: 'Connexion à Mon Bureau Numérique rétablie', body: 'Notes, devoirs et emploi du temps sont de nouveau à jour.', tag: 'ent-erreur', url: './#notes' });
+      }
+      state.failure = null;
+      upd.last_ok_at = nowIso();
+      upd.erreur = null;
+    }
+    if (shareFrom && uid === shareFrom && res.edt) res.summary.partage = await share(res.edt, res.agenda || { items: [] }, res.colles);
+    if (!dry) {
+      upd.state_enc = seal(uid, 'state', state);
+      const saved = await api('PATCH', '/rest/v1/ent_accounts?user_id=eq.' + uid + '&token_gen=eq.' + acc.gen, upd, { Prefer: 'return=representation' });
+      if (!saved.length && !(await accountRow(uid))) {
+        // ENT déconnecté pendant le passage : ce qui vient d'être écrit est effacé aussi.
+        log(ref(uid) + ' ENT déconnecté pendant le passage : nettoyage.');
+        await cleanupUserData(uid);
+        return 'déconnecté';
+      }
+    }
+    const resume = { ...res.summary, ecrits: written };
+    log(ref(uid) + ' documents écrits :', written.length ? written.join(', ') : 'aucun (rien n\'a changé)');
+    await finishRuns(runs, res.ok ? 'terminé' : 'erreur', res.ok ? null : res.msg, resume);
+    return res.ok ? 'ok' : (res.auth ? 'expiré' : 'erreur');
+  } finally {
+    await release(uid);
+  }
+}
+
+async function shareSource() {
+  const from = shareCfg().from;
+  if (!from) return null;
+  const p = await profileOf(from);
+  return p ? p.id : null;
 }
 
 async function run() {
-  const source = opt('--source') === 'manuel' ? 'manuel' : 'auto';
-  const tok = readToken();
-  const prof = await profileOf(tok.username);
-  if (!prof) die('Compte introuvable : ' + tok.username);
-  const uid = prof.id;
-  const runs = await startRuns(uid, source);
-  if (!runs) { log('Aucune demande en attente : rien à faire.'); return; }
-  log('Synchronisation (' + source + (dry ? ', essai' : '') + ') pour', tok.username);
-  const state = readState();
-  let res;
-  try {
-    res = await sync(uid, tok, state);
-  } catch (e) {
-    log('ERREUR', e.message);
-    await finishRuns(runs, 'erreur', 'Erreur du serveur : ' + e.message, null);
-    process.exitCode = 1;
+  await cleanStaleRuns();
+  const shareFrom = await shareSource();
+  if (args.includes('--all')) {
+    await processPurges();
+    let accounts = await api('GET', '/rest/v1/ent_accounts?select=user_id&statut=eq.actif&order=last_try_at.asc.nullsfirst');
+    if (opt('--only')) {
+      const p = await profileOf(opt('--only'));
+      accounts = accounts.filter((a) => p && a.user_id === p.id);
+      if (!accounts.length) die('Ce compte n\'a pas d\'ENT connecté (ou il a expiré).');
+    }
+    log('Passage du minuteur :', accounts.length, 'compte(s), un à la fois.');
+    const count = {};
+    for (let i = 0; i < accounts.length; i++) {
+      if (i) await sleep(PAUSE_MS);
+      let r;
+      try { r = await syncOne(accounts[i].user_id, 'auto', shareFrom); } catch (e) { r = 'erreur'; log(ref(accounts[i].user_id) + ' ERREUR', String(e.message).slice(0, 300)); }
+      count[r] = (count[r] || 0) + 1;
+    }
+    log('Fin du passage :', JSON.stringify(count));
+    if (count.erreur) process.exitCode = 1;
     return;
   }
-  // Connexion à l'ENT : une seule notification par panne, puis « rétablie ».
-  // Le week-end, l'ENT est en sourdine : seul un jeton expiré est signalé.
-  if (!res.ok) {
-    const f = state.failure || { since: Date.now(), count: 0, notified: false };
-    f.count++;
-    f.msg = res.msg;
-    if (!f.notified && (res.auth || (f.count >= 2 && !inSourdine()))) {
-      await sendNotification(uid, { title: 'Connexion à Mon Bureau Numérique impossible', body: res.msg.slice(0, 200), tag: 'ent-erreur', url: './#notes' });
-      f.notified = !dry;
+  // Demandes du site (bouton « Actualiser », première synchronisation après connexion).
+  for (let loop = 0; loop < 20; loop++) {
+    const rows = await api('GET', '/rest/v1/sync_runs?select=user_id&statut=eq.en_attente&order=id.asc');
+    const users = [...new Set(rows.map((r) => r.user_id))];
+    if (!users.length) { if (!loop) log('Aucune demande en attente : rien à faire.'); return; }
+    for (const uid of users) {
+      try { await syncOne(uid, 'manuel', shareFrom); } catch (e) { log(ref(uid) + ' ERREUR', String(e.message).slice(0, 300)); process.exitCode = 1; }
     }
-    state.failure = f;
-  } else {
-    if (state.failure && state.failure.notified) {
-      await sendNotification(uid, { title: 'Connexion à Mon Bureau Numérique rétablie', body: 'Notes, devoirs et emploi du temps sont de nouveau à jour.', tag: 'ent-erreur', url: './#notes' });
-    }
-    state.failure = null;
+    if (dry) return;
   }
-  if (!dry) writePrivate(STATE_FILE, state);
-  const resume = { ...res.summary, ecrits: written };
-  log('Documents écrits :', written.length ? written.join(', ') : 'aucun (rien n\'a changé)');
-  await finishRuns(runs, res.ok ? 'terminé' : 'erreur', res.ok ? null : res.msg, resume);
-  if (!res.ok) process.exitCode = 1;
 }
 
-// ---------- Jeton ----------
-function checkAuth(auth) {
-  if (!auth || !auth.tokenSet || !auth.tokenSet.refresh_token || !auth.school || !auth.school.id || !auth.school.emsOIDCWellKnownUrl) {
-    die('Jeton incomplet : il faut tout le texte affiché par scolengo-token (tokenSet et school).');
+// ---------- Connexion d'un compte (retour du favori) ----------
+const LINK_ERRORS = {
+  expired: 'Code de connexion expiré ou déjà utilisé : recharge la page blanche de MBN, puis touche à nouveau le favori.',
+  unreadable: 'Code de connexion illisible : recommence depuis Réglages › Mon ENT.',
+  school: 'Ce compte ENT n\'est pas celui du lycée de la classe.',
+  parent: 'C\'est un compte parent : connecte ton propre compte élève.',
+  taken: 'Ce compte ENT est déjà relié à un autre compte Flashcards.',
+};
+async function processLinks() {
+  const rows = await api('GET', '/rest/v1/ent_links?select=id&statut=eq.en_attente&order=id.asc');
+  if (!rows.length) log('Aucune connexion en attente.');
+  for (const r of rows) {
+    try { await processLink(r.id); } catch (e) { log('Connexion : ERREUR', String(e.message).slice(0, 300)); process.exitCode = 1; }
   }
 }
-async function importToken(auth, username) {
-  checkAuth(auth);
-  const prof = await profileOf(username);
-  if (!prof) die('Compte introuvable : ' + username);
-  writePrivate(TOKEN_FILE, { username: prof.username, school: auth.school, tokenSet: auth.tokenSet, importedAt: Date.now() });
-  log('Jeton ENT enregistré dans', TOKEN_FILE, 'pour', prof.username + '.');
+async function processLink(id) {
+  const [row] = await api('PATCH', '/rest/v1/ent_links?id=eq.' + id + '&statut=eq.en_attente', { statut: 'en_cours' }, { Prefer: 'return=representation' });
+  if (!row) return; // prise par un autre passage
+  const uid = row.user_id;
+  // Le code chiffré est effacé de la base tout de suite, quoi qu'il arrive ensuite.
+  await api('PATCH', '/rest/v1/ent_links?id=eq.' + id, { code_enc: null }, { Prefer: 'return=minimal' });
+  const finish = (statut, erreur) => api('PATCH', '/rest/v1/ent_links?id=eq.' + id, { statut, erreur: erreur || null, finished_at: nowIso() }, { Prefer: 'return=minimal' });
+  const fail = async (key, detail) => { log(ref(uid) + ' connexion refusée :', key + (detail ? ' (' + String(detail).slice(0, 120) + ')' : '')); await finish('erreur', LINK_ERRORS[key] || key); };
+  log(ref(uid) + ' connexion de l\'ENT reçue.');
+  let code;
+  try {
+    code = crypto.privateDecrypt({ key: linkPrivateKey(), padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(row.code_enc || '', 'base64')).toString('utf8');
+  } catch (e) { return fail('unreadable', e.message); }
+  if (!/^OC-[A-Za-z0-9._-]{8,400}$/.test(code)) return fail('unreadable', 'format');
+  if (Date.now() - new Date(row.submitted_at).getTime() > 5 * 60000) return fail('expired', 'arrivé trop tard');
+
+  const school = readSchool();
+  const { Skolengo, REDIRECT_URI } = require('scolengo-api');
+  let tokenSet;
+  try {
+    const oid = await oidClient(school);
+    tokenSet = completeTokenSet(await oid.callback(REDIRECT_URI, { code }), null);
+  } catch (e) {
+    const err = String((e && (e.error || e.message)) || e);
+    return fail(/invalid_grant|expired|invalid_request/i.test(err) ? 'expired' : 'Échange du code impossible (' + err.slice(0, 100) + ').', err);
+  }
+  if (!tokenSet.refresh_token) { await revokeTokens(school, tokenSet); return fail('Mon Bureau Numérique n\'a pas donné de jeton durable : réessaie.'); }
+  const user = new Skolengo(null, school, tokenSet);
+  let sub, info;
+  try {
+    sub = user.getTokenClaims().sub;
+    info = await user.getUserInfo();
+  } catch (e) { await revokeTokens(school, tokenSet); return fail('Compte ENT illisible (' + String(e.message).slice(0, 100) + ').', e.message); }
+  if (info && info.school && info.school.id && info.school.id !== school.id) { await revokeTokens(school, tokenSet); return fail('school'); }
+  if (info && Array.isArray(info.students) && info.students.length) { await revokeTokens(school, tokenSet); return fail('parent'); }
+  const eref = entRef(sub);
+  const other = await api('GET', '/rest/v1/ent_accounts?select=user_id&ent_ref=eq.' + eref + '&user_id=neq.' + uid);
+  if (other.length) { await revokeTokens(school, tokenSet); return fail('taken'); }
+
+  const prev = (await api('GET', '/rest/v1/ent_accounts?select=token_enc,token_gen,ent_ref,state_enc&user_id=eq.' + uid))[0] || null;
+  const fields = {
+    ent_ref: eref, token_enc: seal(uid, 'token', tokenSet), statut: 'actif', erreur: null,
+    consent_version: row.consent_version, consented_at: row.created_at, connected_at: nowIso(), refreshed_at: nowIso(), busy_until: null,
+  };
+  if (prev) {
+    // Même compte ENT qu'avant : on garde les notes et devoirs déjà connus (pas de rafale de notifications).
+    await api('PATCH', '/rest/v1/ent_accounts?user_id=eq.' + uid, { ...fields, token_gen: prev.token_gen + 1, state_enc: prev.ent_ref === eref ? prev.state_enc : null }, { Prefer: 'return=minimal' });
+    try { await revokeTokens(school, unseal(uid, 'token', prev.token_enc)); } catch (e) { /* ancien jeton illisible ou déjà mort */ }
+  } else {
+    await api('POST', '/rest/v1/ent_accounts', { user_id: uid, ...fields, token_gen: 1 }, { Prefer: 'return=minimal' });
+  }
+  fs.rmSync(spoolFile(uid), { force: true });
+  const prof = await profileById(uid);
+  if (prof) await api('PATCH', '/rest/v1/profiles?id=eq.' + uid, { features: { ...(prof.features || {}), edt: true, notes: true } }, { Prefer: 'return=minimal' });
+  await finish('terminé');
+  log(ref(uid) + ' ENT connecté' + (prev ? ' (reconnexion)' : '') + '.');
+  // Première synchronisation tout de suite (le serveur l'attrape en direct dans sync_runs).
+  await api('POST', '/rest/v1/sync_runs', { user_id: uid, source: 'connexion' }, { Prefer: 'return=minimal' });
 }
-async function importStdin() {
-  const username = opt('--username') || (readJson(TOKEN_FILE) || {}).username;
-  if (!username) die('Précise --username <identifiant Flashcards>.');
-  if (process.stdin.isTTY) log('Colle le texte affiché par scolengo-token, puis Entrée et Ctrl+D :');
-  let raw = '';
-  for await (const c of process.stdin) raw += c;
-  let auth;
-  try { auth = JSON.parse(raw.trim()); } catch (e) { die('Ce n\'est pas le texte de scolengo-token (il commence par une accolade « { »).'); }
-  await importToken(auth, username);
+
+// ---------- Déconnexion : révocation et nettoyage ----------
+async function cleanupUserData(uid) {
+  for (const p of ['edt/edt.json', 'edt/notes.json', 'edt/notes-history.json']) {
+    await api('DELETE', '/rest/v1/docs?user_id=eq.' + uid + '&path=eq.' + q(p), undefined, { Prefer: 'return=minimal' });
+  }
+  await api('DELETE', '/rest/v1/sync_runs?user_id=eq.' + uid, undefined, { Prefer: 'return=minimal' });
+  let items = 0, docs = 0;
+  await mutateDoc(uid, 'agenda.json', null, (ag) => {
+    if (!ag || !Array.isArray(ag.items)) return false;
+    const keep = ag.items.filter((it) => it.src !== 'ent');
+    items = ag.items.length - keep.length;
+    ag.items = keep;
+    return items > 0;
+  });
+  await mutateDoc(uid, 'classeur/index.json', null, (idx) => {
+    if (!idx || !Array.isArray(idx.docs)) return false;
+    const keep = idx.docs.filter((d) => d.src !== 'ent');
+    docs = idx.docs.length - keep.length;
+    idx.docs = keep;
+    return docs > 0;
+  }, (o) => JSON.stringify(o, null, 2) + '\n');
+  const files = [...(await storedFiles(uid, 'classeur/files/')).keys()].filter((f) => /^classeur\/files\/ent-/.test(f))
+    .concat([...(await storedFiles(uid, 'edt/files/')).keys()]);
+  for (let i = 0; i < files.length; i += 100) {
+    await api('DELETE', '/storage/v1/object/files', { prefixes: files.slice(i, i + 100).map((f) => uid + '/' + f) });
+  }
+  log(ref(uid) + ' données ENT effacées : ' + items + ' élément(s) du calendrier, ' + docs + ' document(s) du classeur, ' + files.length + ' fichier(s).');
 }
-async function importSupabase() {
+async function processPurges() {
+  const rows = await api('GET', '/rest/v1/ent_purges?select=id,user_id,token_enc&order=id.asc');
+  for (const r of rows) {
+    try {
+      if (r.token_enc) {
+        let t = null;
+        try { t = unseal(r.user_id, 'token', r.token_enc); } catch (e) { log(ref(r.user_id) + ' jeton à révoquer illisible.'); }
+        if (t) log(ref(r.user_id) + ' jeton ' + ((await revokeTokens(readSchool(), t)) ? 'révoqué chez MBN.' : 'non révoqué (il expirera seul).'));
+      }
+      fs.rmSync(spoolFile(r.user_id), { force: true });
+      // Reconnecté entre-temps : les nouvelles données sont gardées.
+      if (!(await accountRow(r.user_id))) await cleanupUserData(r.user_id);
+      await api('DELETE', '/rest/v1/ent_purges?id=eq.' + r.id, undefined, { Prefer: 'return=minimal' });
+    } catch (e) { log(ref(r.user_id) + ' nettoyage : ERREUR', String(e.message).slice(0, 300)); process.exitCode = 1; }
+  }
+  if (!rows.length && cmd === 'purge') log('Aucune déconnexion en attente.');
+}
+
+// ---------- Clés et reprise de l'ancien jeton ----------
+function keysCmd() {
+  const env = readEnvFile();
+  const add = [];
+  if (Buffer.from(env.ENT_TOKEN_KEY || '', 'base64').length !== 32) add.push('ENT_TOKEN_KEY=' + crypto.randomBytes(32).toString('base64'));
+  let priv = env.ENT_LINK_PRIVATE_KEY;
+  if (!priv) {
+    const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    priv = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+    add.push('ENT_LINK_PRIVATE_KEY=' + priv);
+  }
+  if (add.length) {
+    const text = fs.readFileSync(ENV_FILE, 'utf8').replace(/\n*$/, '\n') + add.join('\n') + '\n';
+    writePrivate(ENV_FILE, text);
+    log('Ajouté à ' + ENV_FILE + ' :', add.map((l) => l.split('=')[0]).join(', '));
+  } else log('Clés déjà présentes dans ' + ENV_FILE + '.');
+  const pub = crypto.createPublicKey(crypto.createPrivateKey({ key: Buffer.from(priv, 'base64'), format: 'der', type: 'pkcs8' }));
+  log('Clé publique (à mettre dans js/entlink.js) :');
+  log(pub.export({ format: 'der', type: 'spki' }).toString('base64'));
+}
+async function migrate() {
   const username = opt('--username');
   if (!username) die('Précise --username <identifiant Flashcards>.');
+  checkPrivate(OLD_TOKEN_FILE);
+  const tok = readJson(OLD_TOKEN_FILE);
+  if (!tok || !tok.tokenSet || !tok.school) die('Pas d\'ancien jeton (' + OLD_TOKEN_FILE + ').');
   const prof = await profileOf(username);
   if (!prof) die('Compte introuvable : ' + username);
-  const auth = parse(await getDoc(prof.id, 'edt/auth.json'), null);
-  if (!auth) die('Pas de document edt/auth.json dans ce compte.');
-  await importToken(auth, username);
+  if (!fs.existsSync(SCHOOL_FILE)) { writePrivate(SCHOOL_FILE, tok.school); log('Lycée enregistré dans', SCHOOL_FILE); }
+  const { Skolengo } = require('scolengo-api');
+  const sub = new Skolengo(null, tok.school, tok.tokenSet).getTokenClaims().sub;
+  const state = readJson(OLD_STATE_FILE) || emptyState();
+  const uid = prof.id;
+  if (await accountRow(uid)) die('Ce compte a déjà un ENT connecté.');
+  await api('POST', '/rest/v1/ent_accounts', {
+    user_id: uid, ent_ref: entRef(sub), token_enc: seal(uid, 'token', tok.tokenSet), token_gen: 1, state_enc: seal(uid, 'state', state),
+    statut: 'actif', consent_version: CONSENT_VERSION, consented_at: nowIso(), connected_at: nowIso(), refreshed_at: tok.refreshedAt ? new Date(tok.refreshedAt).toISOString() : null,
+  }, { Prefer: 'return=minimal' });
+  const share = readJson(SHARE_FILE);
+  if (share && !share.from) { writePrivate(SHARE_FILE, { from: prof.username, ...share }); log('Partage : source', prof.username, 'ajoutée à', SHARE_FILE); }
+  // L'ancien jeton est gardé à côté, illisible pour les autres, le temps de vérifier ; à supprimer ensuite.
+  fs.renameSync(OLD_TOKEN_FILE, OLD_TOKEN_FILE + '.migré');
+  if (fs.existsSync(OLD_STATE_FILE)) fs.renameSync(OLD_STATE_FILE, OLD_STATE_FILE + '.migré');
+  log('Jeton de', prof.username, 'chiffré dans ent_accounts (' + ref(uid) + ').', 'Anciens fichiers renommés en *.migré.');
 }
-function status() {
-  const tok = readJson(TOKEN_FILE);
-  if (!tok) { log('Pas de jeton ENT sur le serveur.'); return; }
-  const at = (s) => (s ? new Date(s).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }) : '–');
-  log('Compte :', tok.username);
-  log('Lycée :', tok.school && tok.school.name);
-  log('Jeton d\'accès valable jusqu\'au :', at((tok.tokenSet.expires_at || 0) * 1000));
-  log('Dernier renouvellement :', at(tok.refreshedAt), '· importé le', at(tok.importedAt));
-  const s = readJson(STATE_FILE);
-  log('Notes connues :', s ? Object.keys(s.grades || {}).length : 0, '· devoirs connus :', s ? (s.homework || []).length : 0);
-  if (s && s.failure) log('Connexion en échec depuis', at(s.failure.since), '(' + s.failure.count + ' passage(s)) :', s.failure.msg);
+async function status() {
+  const rows = await api('GET', '/rest/v1/ent_accounts?select=user_id,statut,connected_at,refreshed_at,last_try_at,last_ok_at,busy_until&order=connected_at.asc');
+  const at = (s) => (s ? new Date(s).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }) : '–');
+  log(rows.length + ' compte(s) avec ENT connecté.');
+  for (const r of rows) log(ref(r.user_id), r.statut.padEnd(6), '· connecté', at(r.connected_at), '· jeton renouvelé', at(r.refreshed_at), '· dernier essai', at(r.last_try_at), '· dernier succès', at(r.last_ok_at), r.busy_until && new Date(r.busy_until) > new Date() ? '· EN COURS' : '');
+  const links = await api('GET', '/rest/v1/ent_links?select=statut&created_at=gt.' + q(new Date(Date.now() - day).toISOString()));
+  const purges = await api('GET', '/rest/v1/ent_purges?select=id');
+  log('Connexions des dernières 24 h :', JSON.stringify(links.reduce((a, l) => ({ ...a, [l.statut]: (a[l.statut] || 0) + 1 }), {})), '· déconnexions en attente :', purges.length);
 }
 
-const commands = { run, import: importStdin, 'import-supabase': importSupabase, status };
-if (!commands[cmd]) die('commande inconnue. Usage : run [--source auto|manuel] [--dry] | import --username <id> | import-supabase --username <id> | status');
+const commands = { run, link: processLinks, purge: processPurges, keys: keysCmd, migrate, status };
+if (!commands[cmd]) die('commande inconnue. Usage : run --all | run --source manuel | link | purge | keys | migrate --username <id> | status');
 try {
   await commands[cmd]();
 } catch (err) {

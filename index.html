@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261129123311">
-<link rel="stylesheet" href="css/themes.css?v=20261129123311">
+<link rel="stylesheet" href="css/app.css?v=20261129160354">
+<link rel="stylesheet" href="css/themes.css?v=20261129160354">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -866,7 +866,7 @@
       <details class="acc" data-acc="notifs" id="notifPanel">
         <summary><span class="acc-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span><span class="acc-t"><b>Notifications</b><span class="acc-sum" id="sum-notifs"></span></span><span class="acc-chev" aria-hidden="true"></span></summary>
         <div class="acc-body form">
-        <p class="sub" id="nfIntro">Rappels envoyés par le serveur de la classe, à l'heure choisie, et une notification quand les cartes d'un PDF sont prêtes. Les réglages valent pour tous tes appareils.</p>
+        <p class="sub" id="nfIntro">Rappels envoyés par le serveur de la classe, à l'heure choisie, une notification quand les cartes d'un PDF sont prêtes et, si ton ENT est connecté, pour tes nouvelles notes et tes nouveaux devoirs. Les réglages valent pour tous tes appareils.</p>
         <div class="nf-device">
           <div><b id="nfDeviceTitle">Cet appareil</b><p class="sub" id="nfDeviceState"></p></div>
           <button id="nfToggle" class="primary small" type="button" hidden>Activer</button>
@@ -886,6 +886,14 @@
             <input type="checkbox" class="switch" id="nfSerOn" aria-describedby="nfSerSub">
             <label for="nfSerOn"><b>Rappel de série</b><span class="sub" id="nfSerSub">Seulement si tu n'as pas encore révisé de la journée</span></label>
             <select id="nfSerHour" aria-label="Heure du rappel de série"></select>
+          </div>
+          <div class="nf-row" id="nfNotesRow" hidden>
+            <input type="checkbox" class="switch" id="nfNotesOn" aria-describedby="nfNotesSub">
+            <label for="nfNotesOn"><b>Nouvelles notes</b><span class="sub" id="nfNotesSub">Dès qu'une note arrive sur ton ENT</span></label>
+          </div>
+          <div class="nf-row" id="nfDevoirsRow" hidden>
+            <input type="checkbox" class="switch" id="nfDevoirsOn" aria-describedby="nfDevoirsSub">
+            <label for="nfDevoirsOn"><b>Nouveaux devoirs</b><span class="sub" id="nfDevoirsSub">Dès qu'un devoir est donné sur ton ENT</span></label>
           </div>
         </div>
         <p class="status" id="nfStatus" role="status"></p>
@@ -926,12 +934,86 @@
     
         </div>
       </details>
-      <details class="acc" data-acc="edt">
-        <summary><span class="acc-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3M8 17h6"/></svg></span><span class="acc-t"><b>Emploi du temps (Mon Bureau Numérique)</b><span class="acc-sum" id="sum-edt"></span></span><span class="acc-chev" aria-hidden="true"></span></summary>
+      <details class="acc" data-acc="edt" id="entPanel" hidden>
+        <summary><span class="acc-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h3M8 17h6"/></svg></span><span class="acc-t"><b>Mon ENT (Mon Bureau Numérique)</b><span class="acc-sum" id="sum-edt"></span></span><span class="acc-chev" aria-hidden="true"></span></summary>
         <div class="acc-body form">
-          <p class="sub">Le serveur de la classe récupère ton emploi du temps, tes devoirs et tes notes toutes les 4 heures, et tout de suite quand tu touches « Actualiser » (pages Notes et Emploi du temps). Il te prévient d'une nouvelle note ou d'un nouveau devoir par notification.</p>
-          <p class="sub">Le jeton de connexion à Mon Bureau Numérique est rangé uniquement sur ce serveur, jamais sur le site ; ton mot de passe n'est enregistré nulle part. S'il expire, une notification te le dit : recrée-le avec <b>scolengo-token</b> et importe-le sur le serveur (<code>node server/skolengo-sync.mjs import</code>).</p>
-          <p class="status" id="edtTokStatus" role="status"></p>
+          <p class="status" id="entState" role="status"></p>
+
+          <!-- Connecté -->
+          <div id="entOn" class="ent-block" hidden>
+            <p class="sub">Le serveur de la classe récupère ton emploi du temps, tes devoirs et tes notes toutes les 4 heures, et tout de suite quand tu touches « Actualiser » (pages Notes et Emploi du temps).</p>
+            <label for="entGroup">Groupe de colle</label>
+            <select id="entGroup">
+              <option value="">Aucun (pas de colles ajoutées)</option>
+              <option value="1">Groupe 1</option><option value="2">Groupe 2</option><option value="3">Groupe 3</option>
+              <option value="4">Groupe 4</option><option value="5">Groupe 5</option><option value="6">Groupe 6</option>
+            </select>
+            <p class="sub">Tes colles du colloscope sont ajoutées à ton emploi du temps et à ton calendrier.</p>
+            <div class="row">
+              <button id="entRelink" class="ghost small" type="button">Reconnecter mon ENT</button>
+            </div>
+            <button id="entOff" class="again" type="button">Déconnecter mon ENT et supprimer mes données</button>
+            <div id="entOffConfirm" class="confirm-inline danger" hidden>
+              <p>Le jeton est effacé du serveur et révoqué chez Mon Bureau Numérique. Ton emploi du temps, tes notes et leur historique sont supprimés, ainsi que les devoirs et PDF venus de l'ENT dans ton calendrier et ton classeur (ce que tu as ajouté toi-même est gardé).</p>
+              <div class="row">
+                <button id="entOffYes" class="again small" type="button">Oui, tout supprimer</button>
+                <button id="entOffNo" class="ghost small" type="button">Annuler</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pas connecté (ou connexion expirée) -->
+          <div id="entConnect" class="ent-block" hidden>
+            <div class="ent-consent" id="entConsentText">
+              <h3>Avant de connecter ton ENT</h3>
+              <ul>
+                <li><b>Ce qui est récupéré :</b> ton emploi du temps, tes devoirs (avec leurs pièces jointes) et tes notes, toutes les 4 heures et quand tu touches « Actualiser ».</li>
+                <li><b>Où c'est rangé :</b> dans ton compte Flashcards (base de données Supabase). Depuis l'appli, toi seul y as accès.</li>
+                <li><b>Ton mot de passe ENT</b> n'est jamais demandé ni enregistré : tu le tapes uniquement sur le site de Mon Bureau Numérique. Le serveur de la classe garde seulement un <b>jeton de connexion</b>, chiffré, que lui seul peut déchiffrer.</li>
+                <li><b>Ce que permet ce jeton :</b> le même accès que l'appli mobile Skolengo (messagerie et vie scolaire comprises), même si Flashcards ne lit que l'emploi du temps, les devoirs et les notes.</li>
+                <li><b>L'administrateur de l'appli</b> (Louison, qui gère le serveur de la classe) a techniquement accès au serveur et à la base de données, et pourrait donc voir ces données.</li>
+                <li><b>Connexion non officielle :</b> elle passe par la même porte que l'appli Skolengo ; Mon Bureau Numérique peut la bloquer un jour.</li>
+                <li><b>Pour tout supprimer :</b> ici, « Déconnecter mon ENT et supprimer mes données ». Le jeton est effacé et révoqué, ton emploi du temps, tes notes et leur historique sont supprimés, ainsi que les devoirs et PDF venus de l'ENT.</li>
+              </ul>
+              <label class="check"><input type="checkbox" id="entConsent"> J'ai lu ce texte et j'accepte que le serveur de la classe récupère ces données avec mon compte ENT.</label>
+            </div>
+            <ol class="ent-steps" id="entSteps">
+              <li>
+                <b>Installe le favori « Connexion ENT »</b> (une seule fois).
+                <div class="ent-fav-pc">
+                  <p class="sub">Sur ordinateur, glisse ce bouton dans ta barre de favoris :</p>
+                  <a id="entFavLink" class="button ghost small ent-fav" href="#" draggable="true">Connexion ENT</a>
+                </div>
+                <div class="row"><button id="entFavCopy" class="ghost small" type="button">Copier le favori</button></div>
+                <details class="ent-how">
+                  <summary>Sur iPhone (Safari)</summary>
+                  <ol>
+                    <li>Touche « Copier le favori » ci-dessus.</li>
+                    <li>Ouvre n'importe quelle page dans Safari, touche <b>Partager</b> › <b>Ajouter un signet</b> (Add Bookmark), enregistre.</li>
+                    <li>Ouvre les <b>Signets</b> (icône livre) › <b>Modifier</b> › touche ce signet.</li>
+                    <li>Renomme-le <b>Connexion ENT</b>, efface son adresse, colle le texte copié, puis <b>OK</b>.</li>
+                  </ol>
+                </details>
+                <details class="ent-how">
+                  <summary>Sur Android (Chrome)</summary>
+                  <ol>
+                    <li>Touche « Copier le favori » ci-dessus.</li>
+                    <li>Ajoute n'importe quelle page aux favoris (étoile du menu ⋮), puis modifie ce favori.</li>
+                    <li>Renomme-le <b>Connexion ENT</b>, remplace son adresse par le texte copié, enregistre.</li>
+                  </ol>
+                </details>
+              </li>
+              <li>
+                <b>Connecte-toi à Mon Bureau Numérique</b> avec ton identifiant habituel.
+                <div class="row">
+                  <a id="entGo" class="button primary" target="_blank" rel="noopener noreferrer" aria-disabled="true">Se connecter à Mon Bureau Numérique</a>
+                  <button id="entCopyUrl" class="ghost small" type="button" hidden>Copier le lien</button>
+                </div>
+                <p class="sub" id="entGoHint" hidden>Sur iPhone, si la page s'ouvre dans l'appli sans tes signets, copie le lien et colle-le dans Safari.</p>
+              </li>
+              <li><b>Sur la page blanche</b> qui s'affiche ensuite, ouvre tes favoris et touche <b>Connexion ENT</b>. Tu reviens ici et la connexion se termine toute seule.</li>
+            </ol>
+          </div>
         </div>
       </details>
       <details class="acc" data-acc="anki">
@@ -1010,6 +1092,11 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261129123311"></script>
+<script type="module" src="js/app.js?v=20261129160354"></script>
+<dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
+  <h2 id="entReturnTitle">Connexion à ton ENT</h2>
+  <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>
+  <div class="row"><button id="entReturnClose" class="primary small" type="button" hidden>Continuer</button></div>
+</dialog>
 </body>
 </html>

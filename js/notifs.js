@@ -2,15 +2,17 @@
 // les réglages dans notifications/config.json du compte ; le serveur de la classe envoie les rappels
 // (server/notify.mjs) et prévient quand les cartes d'un PDF sont prêtes.
 // Sur iPhone, il faut ouvrir l'appli depuis l'écran d'accueil.
-import { isConflict } from './github.js?v=20261129123311';
-import { deviceId } from './store.js?v=20261129123311';
-import { $, state, canSync } from './ui.js?v=20261129123311';
+import { isConflict } from './github.js?v=20261129160354';
+import { deviceId } from './store.js?v=20261129160354';
+import { $, state, canSync } from './ui.js?v=20261129160354';
+import { entStatus } from './entlink.js?v=20261129160354';
 
 const CONFIG = 'notifications/config.json';
 // Clé publique VAPID du serveur (la clé privée n'est que sur le serveur).
 const VAPID_PUBLIC = 'BCC-aw28HMS5cpvtJ95vZH3rax-tNv3LnZLiw1n3jJIhsuREabIOTG4M8fOp7VYRQqSi5Vek0Ap_OmeEvF1xE4M';
 const STATE = 'notifications/state.json';
-const DEFAULTS = { revision: { on: true, hour: 18 }, serie: { on: true, hour: 21 } };
+// notes, devoirs : notifications de l'ENT (server/skolengo-sync.mjs), pour les comptes dont l'ENT est connecté.
+const DEFAULTS = { revision: { on: true, hour: 18 }, serie: { on: true, hour: 21 }, notes: { on: true }, devoirs: { on: true } };
 const HOURS = Array.from({ length: 19 }, (_, i) => i + 5); // de 5 h à 23 h
 
 let cfg = null;          // dernière configuration lue (ou modifiée ici)
@@ -36,7 +38,8 @@ function deviceName() {
 
 function settingsOf(c) {
   const s = (c && c.settings) || {};
-  return { revision: { ...DEFAULTS.revision, ...(s.revision || {}) }, serie: { ...DEFAULTS.serie, ...(s.serie || {}) }, updated: s.updated || 0 };
+  return { revision: { ...DEFAULTS.revision, ...(s.revision || {}) }, serie: { ...DEFAULTS.serie, ...(s.serie || {}) },
+    notes: { ...DEFAULTS.notes, ...(s.notes || {}) }, devoirs: { ...DEFAULTS.devoirs, ...(s.devoirs || {}) }, updated: s.updated || 0 };
 }
 
 export function registerWorker() {
@@ -134,6 +137,8 @@ export async function renderNotifs() {
   if (!panel) return;
   fillHours();
   paintRows(settingsOf(cfg));
+  // Notes et devoirs : seulement si l'ENT du compte est connecté.
+  entStatus().then((st) => { $('nfNotesRow').hidden = $('nfDevoirsRow').hidden = !(st && st.connecte); }).catch(() => {});
   await paintDevice();
   if (!canSync()) return;
   try {
@@ -160,7 +165,9 @@ function paintRows(s) {
   $('nfSerOn').checked = s.serie.on;
   $('nfRevHour').value = String(s.revision.hour);
   $('nfSerHour').value = String(s.serie.hour);
-  $('nfRevOn').disabled = $('nfSerOn').disabled = !ok;
+  $('nfNotesOn').checked = s.notes.on;
+  $('nfDevoirsOn').checked = s.devoirs.on;
+  $('nfRevOn').disabled = $('nfSerOn').disabled = $('nfNotesOn').disabled = $('nfDevoirsOn').disabled = !ok;
   $('nfRevHour').disabled = !ok || !s.revision.on;
   $('nfSerHour').disabled = !ok || !s.serie.on;
 }
@@ -172,6 +179,8 @@ export function notifSummary() {
   const parts = [];
   if ($('nfRevOn').checked) parts.push('révision ' + $('nfRevHour').value + ' h');
   if ($('nfSerOn').checked) parts.push('série ' + $('nfSerHour').value + ' h');
+  if (!$('nfNotesRow').hidden && $('nfNotesOn').checked) parts.push('notes');
+  if (!$('nfDevoirsRow').hidden && $('nfDevoirsOn').checked) parts.push('devoirs');
   const on = $('nfToggle').dataset.on === '1';
   const head = !canSync() ? 'GitHub non configuré' : on ? 'Activées' : 'Désactivées sur cet appareil';
   return head + (parts.length ? ' · ' + parts.join(', ') : '');
@@ -236,6 +245,8 @@ function changeSettings() {
   const s = {
     revision: { on: $('nfRevOn').checked, hour: Number($('nfRevHour').value) },
     serie: { on: $('nfSerOn').checked, hour: Number($('nfSerHour').value) },
+    notes: { on: $('nfNotesOn').checked },
+    devoirs: { on: $('nfDevoirsOn').checked },
     updated: Date.now(),
   };
   paintRows(s);
@@ -272,7 +283,7 @@ export function bindNotifs() {
       $('nfToggle').disabled = false;
     }
   });
-  ['nfRevOn', 'nfSerOn', 'nfRevHour', 'nfSerHour'].forEach((id) => $(id).addEventListener('change', changeSettings));
+  ['nfRevOn', 'nfSerOn', 'nfRevHour', 'nfSerHour', 'nfNotesOn', 'nfDevoirsOn'].forEach((id) => $(id).addEventListener('change', changeSettings));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && pending) { clearTimeout(saveTimer); save().catch(() => {}); }
   });

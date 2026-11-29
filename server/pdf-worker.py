@@ -7,9 +7,12 @@ les relit sur le site avant de les ajouter à son paquet. Une notification web p
 à la fin (server/notify.mjs job).
 
 Écoute aussi notif_events (un compte a changé ses réglages de notifications) pour envoyer tout de
-suite la confirmation d'un nouvel abonnement (server/notify.mjs reminders --user), et sync_runs
-(bouton « Actualiser » des notes et de l'emploi du temps) pour lancer tout de suite la synchronisation
-Skolengo (server/skolengo-sync.mjs run --source manuel, même verrou que flashcards-skolengo.service).
+suite la confirmation d'un nouvel abonnement (server/notify.mjs reminders --user), et pour Skolengo
+(server/skolengo-sync.mjs) :
+  - sync_runs : bouton « Actualiser », première synchronisation après connexion (run --source manuel) ;
+  - ent_links : code de connexion à l'ENT rapporté par le favori, à échanger tout de suite (link) ;
+  - ent_purges : « Déconnecter mon ENT » (purge).
+Un seul passage à la fois par compte : le script le garantit lui-même (bail dans ent_accounts).
 
 Configuration : ~/.config/flashcards-worker/.env (chmod 600), jamais dans le dépôt :
     SUPABASE_URL=https://xxxx.supabase.co
@@ -47,7 +50,7 @@ NOTIFY_LOCK = HOME / '.cache/flashcards-notify/lock'   # même verrou que flashc
 NOTIFY_TIMEOUT = 180
 NOTIFY_DEBOUNCE = 3           # secondes : plusieurs changements de réglages rapprochés = un seul envoi
 SYNC_SCRIPT = Path(__file__).resolve().parent / 'skolengo-sync.mjs'
-SYNC_LOCK = HOME / '.cache/flashcards-skolengo/lock'    # même verrou que flashcards-skolengo.service
+SYNC_LOCKS = HOME / '.cache/flashcards-skolengo'        # un verrou par commande (le minuteur a le sien : lock)
 SYNC_TIMEOUT = 1200
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s', stream=sys.stdout)
@@ -291,59 +294,67 @@ def config_changed(user_id):
     _pending_users[user_id] = asyncio.create_task(later())
 
 
-# ---------- Actualisation Skolengo demandée depuis le site (server/skolengo-sync.mjs) ----------
-_sync_task = None
-_sync_again = False
+# ---------- Skolengo : actions demandées depuis le site (server/skolengo-sync.mjs) ----------
+class SyncCommand:
+    """Lance une commande du script, une à la fois ; une demande reçue pendant qu'elle tourne la relance après."""
 
+    def __init__(self, label, *args):
+        self.label, self.args = label, args
+        self.task, self.again = None, False
 
-async def _run_sync():
-    global _sync_again
-    while True:
-        _sync_again = False
-        try:
-            SYNC_LOCK.parent.mkdir(parents=True, exist_ok=True)
-            node = shutil.which('node') or '/usr/bin/node'
-            env = {k: os.environ[k] for k in ('HOME', 'USER', 'LOGNAME', 'LANG', 'PATH', 'TZ') if k in os.environ}
-            env['TZ'] = 'Europe/Paris'
-            proc = await asyncio.create_subprocess_exec(
-                'flock', '-w', '900', str(SYNC_LOCK), node, str(SYNC_SCRIPT), 'run', '--source', 'manuel',
-                env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    async def _run(self):
+        while True:
+            self.again = False
             try:
-                out, _ = await asyncio.wait_for(proc.communicate(), SYNC_TIMEOUT)
-            except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
-                log.warning('Actualisation Skolengo : abandonnée (plus de %d s)', SYNC_TIMEOUT)
-                out = b''
-            for line in out.decode(errors='replace').splitlines():
-                if line.strip():
-                    log.info('skolengo : %s', line[:300])
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            log.warning('Actualisation Skolengo : échec (%s)', e)
-        if not _sync_again:
+                SYNC_LOCKS.mkdir(parents=True, exist_ok=True)
+                node = shutil.which('node') or '/usr/bin/node'
+                env = {k: os.environ[k] for k in ('HOME', 'USER', 'LOGNAME', 'LANG', 'PATH') if k in os.environ}
+                env['TZ'] = 'Europe/Paris'
+                lock = SYNC_LOCKS / ('lock-' + self.args[0])
+                proc = await asyncio.create_subprocess_exec(
+                    'flock', '-w', '900', str(lock), node, str(SYNC_SCRIPT), *self.args,
+                    env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+                try:
+                    out, _ = await asyncio.wait_for(proc.communicate(), SYNC_TIMEOUT)
+                except asyncio.TimeoutError:
+                    proc.kill()
+                    await proc.wait()
+                    log.warning('Skolengo %s : abandonné (plus de %d s)', self.label, SYNC_TIMEOUT)
+                    out = b''
+                # Le script n'écrit ni nom, ni note, ni jeton (repère anonyme #abc123 par compte).
+                for line in out.decode(errors='replace').splitlines():
+                    if line.strip():
+                        log.info('skolengo : %s', line[:300])
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning('Skolengo %s : échec (%s)', self.label, e)
+            if not self.again:
+                return
+
+    def request(self):
+        if self.task and not self.task.done():
+            self.again = True
             return
+        self.task = asyncio.create_task(self._run())
 
 
-def sync_requested():
-    """Demande « Actualiser » reçue : une synchronisation, ou une de plus après celle en cours."""
-    global _sync_task, _sync_again
-    if _sync_task and not _sync_task.done():
-        _sync_again = True
-        return
-    _sync_task = asyncio.create_task(_run_sync())
+SYNC_MANUAL = SyncCommand('actualisation', 'run', '--source', 'manuel')
+ENT_LINK = SyncCommand('connexion', 'link')
+ENT_PURGE = SyncCommand('déconnexion', 'purge')
 
 
-async def pending_syncs():
+async def pending_skolengo():
     """Demandes arrivées pendant une coupure (redémarrage, Realtime perdu)."""
-    try:
-        rows = await api('GET', '/rest/v1/sync_runs?select=id&statut=eq.en_attente&limit=1')
-        if rows:
-            log.info('Actualisation Skolengo en attente : lancement')
-            sync_requested()
-    except Exception as e:
-        log.warning('Lecture des actualisations en attente impossible (%s)', e)
+    for label, path, cmd in (('actualisation', '/rest/v1/sync_runs?select=id&statut=eq.en_attente&limit=1', SYNC_MANUAL),
+                             ('connexion', '/rest/v1/ent_links?select=id&statut=eq.en_attente&limit=1', ENT_LINK),
+                             ('déconnexion', '/rest/v1/ent_purges?select=id&limit=1', ENT_PURGE)):
+        try:
+            if await api('GET', path):
+                log.info('Skolengo : %s en attente, lancement', label)
+                cmd.request()
+        except Exception as e:
+            log.warning('Skolengo : lecture des demandes (%s) impossible (%s)', label, e)
 
 
 # ---------- Traitement d'une demande ----------
@@ -505,7 +516,9 @@ async def realtime():
                 payload = {'config': {'broadcast': {'self': False}, 'presence': {'key': ''}, 'private': False,
                                       'postgres_changes': [{'event': 'INSERT', 'schema': 'public', 'table': 'pdf_jobs'},
                                                            {'event': 'INSERT', 'schema': 'public', 'table': 'notif_events'},
-                                                           {'event': 'INSERT', 'schema': 'public', 'table': 'sync_runs'}]}}
+                                                           {'event': 'INSERT', 'schema': 'public', 'table': 'sync_runs'},
+                                                           {'event': 'UPDATE', 'schema': 'public', 'table': 'ent_links'},
+                                                           {'event': 'INSERT', 'schema': 'public', 'table': 'ent_purges'}]}}
                 if KEY.startswith('eyJ'):
                     payload['access_token'] = KEY
                 await ws.send(json.dumps({'topic': 'realtime:pdf-worker', 'event': 'phx_join', 'payload': payload, 'ref': str(ref), 'join_ref': '1'}))
@@ -524,10 +537,10 @@ async def realtime():
                         ev, p = m.get('event'), m.get('payload') or {}
                         if ev == 'phx_reply' and m.get('ref') == '1':
                             if p.get('status') == 'ok':
-                                log.info('Realtime : à l\'écoute des nouvelles demandes, des réglages de notifications et des actualisations')
+                                log.info('Realtime : à l\'écoute des nouvelles demandes, des réglages de notifications et de Skolengo')
                                 delay = 2
                                 wake.set()  # rattrape ce qui serait arrivé pendant la déconnexion
-                                await pending_syncs()
+                                await pending_skolengo()
                             else:
                                 log.error('Realtime : abonnement refusé : %s', json.dumps(p)[:300])
                         elif ev == 'postgres_changes':
@@ -537,7 +550,15 @@ async def realtime():
                             elif data.get('table') == 'sync_runs':
                                 if (data.get('record') or {}).get('statut') == 'en_attente':
                                     log.info('Realtime : actualisation Skolengo demandée')
-                                    sync_requested()
+                                    SYNC_MANUAL.request()
+                            elif data.get('table') == 'ent_links':
+                                # Le code (chiffré) n'est jamais écrit dans le journal.
+                                if (data.get('record') or {}).get('statut') == 'en_attente':
+                                    log.info('Realtime : connexion à l\'ENT reçue')
+                                    ENT_LINK.request()
+                            elif data.get('table') == 'ent_purges':
+                                log.info('Realtime : déconnexion de l\'ENT demandée')
+                                ENT_PURGE.request()
                             else:
                                 log.info('Realtime : nouvelle demande reçue')
                                 wake.set()

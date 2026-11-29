@@ -1,11 +1,11 @@
 // Onglet Classeur : documents PDF (cours, TD, DS) rangés par matière et chapitre,
 // stockés dans le dépôt privé de sauvegarde.
-import { isConflict } from './github.js?v=20261129123311';
-import { $, state, escapeHtml, toast, setStatus, plural, canSync, canEdit, newId, showView, route, canGenerate, fileToBase64 } from './ui.js?v=20261129123311';
-import { createChapterFile, renameChapter, renameMatiere, reorderChapters, deleteChapter } from './sync.js?v=20261129123311';
-import { openViewer } from './viewer.js?v=20261129123311';
-import { openCitations, openResumes, oeuvresOf, citationsId, resumesId, countCitations, countResumes, loadCarnet } from './carnets.js?v=20261129123311';
-import { openImportWithDoc } from './importer.js?v=20261129123311';
+import { isConflict } from './github.js?v=20261129160354';
+import { $, state, escapeHtml, toast, setStatus, plural, canSync, canEdit, newId, showView, route, canGenerate, fileToBase64 } from './ui.js?v=20261129160354';
+import { createChapterFile, renameChapter, renameMatiere, reorderChapters, deleteChapter } from './sync.js?v=20261129160354';
+import { openViewer } from './viewer.js?v=20261129160354';
+import { openCitations, openResumes, oeuvresOf, citationsId, resumesId, countCitations, countResumes, loadCarnet } from './carnets.js?v=20261129160354';
+import { openImportWithDoc } from './importer.js?v=20261129160354';
 
 export const DOC_TYPES = { cours: 'Cours', td: 'TD / exercices', ds: 'DS / colles' };
 const INDEX = 'classeur/index.json';

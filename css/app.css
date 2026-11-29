@@ -999,6 +999,27 @@ body { --side-off: 0px; --panel-off: 0px; }
 .ent-sync.busy::before { content: ''; display: inline-block; width: 0.7em; height: 0.7em; margin-right: 6px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: ent-spin 0.9s linear infinite; }
 @keyframes ent-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ent-sync.busy::before { animation: none; } }
+.ent-sync.warn { color: var(--again); }
+
+/* Réglages › Mon ENT (js/entlink.js) */
+.ent-block { display: flex; flex-direction: column; gap: 10px; }
+.ent-block > .again { align-self: flex-start; }
+.ent-consent { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r2, 10px); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ent-consent h3 { margin: 0; }
+.ent-consent ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; line-height: 1.45; }
+.ent-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 14px; }
+.ent-steps > li { line-height: 1.45; }
+.ent-steps > li > * + * { margin-top: 8px; }
+.ent-steps .row > a.button { flex: 1 1 220px; }
+.ent-steps > li::marker { font-weight: 700; color: var(--accent); }
+.ent-fav { cursor: grab; align-self: flex-start; border-style: dashed; }
+.ent-fav-pc { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+@media (hover: none) { .ent-fav-pc { display: none; } }
+.ent-how { font-size: 0.92rem; }
+.ent-how summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.ent-how ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+a.button.disabled { opacity: 0.45; cursor: default; pointer-events: none; }
+.ent-return p { margin: 12px 0; line-height: 1.5; }
 #view-notes #notesSync { flex: 0 0 100%; margin-top: 0; }
 .edt-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 0.95rem; }
 @media (min-width: 900px) {

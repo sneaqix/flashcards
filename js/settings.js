@@ -1,14 +1,14 @@
 // Onglet Réglages.
-import { GitHub } from './github.js?v=20261129123311';
-import * as S from './store.js?v=20261129123311';
-import { $, state, setStatus, plural, saveProgress, canSync, dailyOff } from './ui.js?v=20261129123311';
-import { renderAppearance, themeLabel } from './theme.js?v=20261129123311';
-import { renderEdtSettings, edtSummary } from './edt.js?v=20261129123311';
-import { renderAnki, bindAnki } from './anki.js?v=20261129123311';
-import { renderNotifs, notifSummary } from './notifs.js?v=20261129123311';
-import { scheduleSync, syncNow, setChip, loadDecks } from './sync.js?v=20261129123311';
-import { PALETTE, matColorKey } from './agenda.js?v=20261129123311';
-import { buildChecklist } from './practice.js?v=20261129123311';
+import { GitHub } from './github.js?v=20261129160354';
+import * as S from './store.js?v=20261129160354';
+import { $, state, setStatus, plural, saveProgress, canSync, dailyOff } from './ui.js?v=20261129160354';
+import { renderAppearance, themeLabel } from './theme.js?v=20261129160354';
+import { renderEntSettings, entSummary } from './entlink.js?v=20261129160354';
+import { renderAnki, bindAnki } from './anki.js?v=20261129160354';
+import { renderNotifs, notifSummary } from './notifs.js?v=20261129160354';
+import { scheduleSync, syncNow, setChip, loadDecks } from './sync.js?v=20261129160354';
+import { PALETTE, matColorKey } from './agenda.js?v=20261129160354';
+import { buildChecklist } from './practice.js?v=20261129160354';
 
 export function renderSettings() {
   const s = state.progress.settings;
@@ -17,7 +17,7 @@ export function renderSettings() {
   renderNotifs();
   renderAppearance();
   renderAnki();
-  renderEdtSettings();
+  renderEntSettings();
   $('sRetention').value = String(Math.round(s.retention * 100));
   $('sMaxIvl').value = s.maxIvl;
   $('sLearn').value = (s.learnSteps || []).join(' ');
@@ -65,7 +65,7 @@ function renderSummaries() {
   set('github', canSync() ? 'Synchronisé' + (last ? ' · ' + last.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') : 'Non configuré');
   set('sauvegarde', 'Exporter ou importer un fichier');
   set('anki', 'Importer ou exporter des paquets .apkg');
-  set('edt', edtSummary());
+  set('edt', entSummary());
 }
 
 function bindAccordion() {

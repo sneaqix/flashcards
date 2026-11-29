@@ -1,9 +1,9 @@
 // Synchronisation Skolengo faite par le serveur de la classe (table sync_runs) : bouton « Actualiser »
 // des pages Notes et Emploi du temps, et ligne d'état « Dernière mise à jour : il y a X min ».
-// Le bouton n'existe que pour le propriétaire du jeton ENT (fonction « edtSync ») ; la base refuse aussi
+// Le bouton n'existe que pour les comptes dont l'ENT est connecté (Réglages › Mon ENT) ; la base refuse aussi
 // la demande aux autres comptes (request_sync) et impose 5 minutes entre deux actualisations.
-import { $, state, toast } from './ui.js?v=20261129123311';
-import { hasFeature } from './account.js?v=20261129123311';
+import { $, state, toast } from './ui.js?v=20261129160354';
+import { entStatus, entConnected, entExpired } from './entlink.js?v=20261129160354';
 
 let runs = null;          // dernières synchronisations (les plus récentes d'abord)
 let stopWatch = null;
@@ -12,7 +12,7 @@ let tick = null;
 const reloaders = new Set(); // pages à relire quand une synchronisation se termine
 
 export function canRefreshEnt() {
-  return !!(state.gh && state.gh.kind === 'supabase' && hasFeature('edtSync'));
+  return !!(state.gh && state.gh.kind === 'supabase' && entConnected());
 }
 
 // Un passage « en cours » depuis plus de 20 minutes a été interrompu (le serveur le signalera au passage suivant).
@@ -32,6 +32,7 @@ function ago(t) {
 
 // Texte d'état ; null quand il n'y a rien à dire (autre compte, pas encore de passage du serveur).
 export function entSyncText() {
+  if (entExpired()) return { text: 'Ta connexion à Mon Bureau Numérique a expiré : reconnecte-la dans Réglages › Mon ENT.', busy: false, error: true };
   if (!canRefreshEnt() || !runs) return null;
   const cur = active();
   const ok = runs.find((r) => r.statut === 'terminé');
@@ -61,6 +62,7 @@ function paint() {
 }
 
 async function load() {
+  await entStatus();
   if (!canRefreshEnt()) { runs = null; return; }
   try { runs = await state.gh.syncRuns(); } catch (e) { console.warn('État de la synchronisation non lu', e); }
 }
@@ -93,9 +95,9 @@ function follow() {
 export async function showEntSync(reload) {
   if (reload) reloaders.add(reload);
   paint();
-  if (!canRefreshEnt()) return;
   await load();
   paint();
+  if (!canRefreshEnt()) return;
   follow();
   if (!tick) tick = setInterval(() => { if (!document.hidden) paint(); }, 60000);
 }
