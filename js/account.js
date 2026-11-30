@@ -1,7 +1,7 @@
 // Comptes : écran de connexion / inscription, section « Compte » des Réglages,
 // et pages réservées (Notes, Emploi du temps, Notifications) selon le compte.
-import { $, state, setStatus, toast } from './ui.js?v=20261129160412';
-import { SupaStore, readSession, signIn, signUp, signOut, changePassword } from './supa.js?v=20261129160412';
+import { $, state, setStatus, toast } from './ui.js?v=20261130065638';
+import { SupaStore, readSession, signIn, signUp, signOut, changePassword } from './supa.js?v=20261130065638';
 
 const LS_OWNER = 'fc.owner';
 // Données locales propres à un compte : effacées quand un autre compte se connecte sur cet appareil.
