@@ -22,6 +22,28 @@ export function subjectLimits(settings, mat) {
   };
 }
 
+// ---------- Ordre de priorité des paquets ----------
+// settings.deckRank : { matiere: [idPaquet1er, idPaquet2e, …] }. Un paquet absent de la liste est « sans priorité ».
+// Les nouvelles cartes d'une matière sortent d'abord du 1er paquet (dans l'ordre de ses cartes), puis du 2e quand
+// le 1er n'en a plus, etc. ; les paquets sans priorité viennent ensuite, en alternance comme avant.
+export function deckRanking(settings, mat) {
+  const r = (settings.deckRank || {})[mat];
+  return Array.isArray(r) ? r.filter((id, i) => typeof id === 'string' && r.indexOf(id) === i) : [];
+}
+// Rang (1, 2, …) d'un paquet dans sa matière, ou 0 s'il est sans priorité.
+export function deckRankOf(settings, mat, id) {
+  return deckRanking(settings, mat).indexOf(id) + 1;
+}
+// Nouvel objet deckRank où le paquet `id` est placé au rang `rank` (1 = 1er), ou retiré si rank vaut 0.
+// `known` : identifiants des paquets existants de la matière (les paquets supprimés sont retirés au passage).
+export function withDeckRank(settings, mat, id, rank, known = null) {
+  let list = deckRanking(settings, mat).filter((x) => x !== id && (!known || known.includes(x)));
+  if (rank > 0) list.splice(Math.min(rank - 1, list.length), 0, id);
+  const all = { ...(settings.deckRank || {}) };
+  if (list.length) all[mat] = list; else delete all[mat];
+  return all;
+}
+
 // ---------- Stockage local ----------
 function readLS(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
@@ -198,8 +220,11 @@ export function dailyQueue(p, chapters) {
     const reviewLimit = lim.maxReviews > 0 ? Math.max(0, lim.maxReviews - doneRev) : Infinity;
     const newLimit = Math.max(0, lim.newPerDay - doneNew);
     const rev = shuffle(g.reviews).slice(0, reviewLimit);
-    // Nouvelles cartes dans l'ordre des chapitres (les plus utiles d'abord), en alternant entre chapitres.
-    const fresh = g.fresh.slice().sort((a, b) => a.pos - b.pos).slice(0, newLimit);
+    // Nouvelles cartes : paquets classés d'abord (1er, puis 2e…), chacun dans l'ordre de ses cartes (les plus
+    // utiles d'abord) ; puis les paquets sans priorité, dans l'ordre des cartes en alternant entre paquets.
+    const order = new Map(deckRanking(p.settings, mat).map((id, i) => [id, i]));
+    const rankOf = (f) => (order.has(f.chapter.id) ? order.get(f.chapter.id) : order.size);
+    const fresh = g.fresh.slice().sort((a, b) => rankOf(a) - rankOf(b) || a.pos - b.pos).slice(0, newLimit);
     items.push(...g.learn, ...rev, ...fresh);
     bySubject[mat] = { reviews: rev.length, fresh: fresh.length, learn: g.learn.length, total: rev.length + fresh.length + g.learn.length };
     reviewsDue += rev.length;

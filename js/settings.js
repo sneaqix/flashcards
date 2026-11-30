@@ -9,10 +9,12 @@ import { renderNotifs, notifSummary } from './notifs.js?v=20261129160412';
 import { scheduleSync, syncNow, setChip, loadDecks } from './sync.js?v=20261129160412';
 import { PALETTE, matColorKey } from './agenda.js?v=20261129160412';
 import { buildChecklist } from './practice.js?v=20261129160412';
+import { renderDeckRank, deckRankSummary } from './deckrank.js?v=20261129160412';
 
 export function renderSettings() {
   const s = state.progress.settings;
   renderSubjectLimits();
+  renderDeckRank();
   renderMatColors();
   renderNotifs();
   renderAppearance();
@@ -44,6 +46,7 @@ function renderSummaries() {
   const nouvelles = state.matieres.reduce((n, m) => n + S.subjectLimits(s, m.id).newPerDay, 0);
   const off = state.matieres.filter((m) => dailyOff().has(m.id)).map((m) => m.nom);
   set('rythme', nouvelles + ' nouvelles/jour' + (off.length ? ' · ' + off.join(', ') + ' à part' : ''));
+  set('ordre', deckRankSummary());
   set('planif', 'Rétention ' + Math.round(s.retention * 100) + ' % · intervalle max ' + s.maxIvl + ' j');
   const inactive = new Set(s.inactive || []);
   const actifs = state.chapters.filter((c) => !inactive.has(c.id)).length;

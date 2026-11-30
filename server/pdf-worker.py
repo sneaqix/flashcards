@@ -185,14 +185,15 @@ def build_prompt(opts, pages):
         '- Réponse à taper : "attendu" contient la réponse exacte (1 à 4 mots). Plusieurs formulations acceptées séparées par " / ".',
         '- Carte classique : "attendu" contient une version très courte de la réponse (quelques mots ou une formule), utilisée pour les jeux d\'association.',
         '- Les cartes sont dans la langue du cours. Pour un cours d\'anglais, les questions peuvent être en français et les réponses en anglais, et les indices des textes à trous en français.',
+        '- Ordre des cartes : l\'élève découvre les nouvelles cartes dans l\'ordre du fichier, quelques-unes par jour. Classe-les donc de la plus utile à la moins utile pour ce chapitre : d\'abord les notions centrales, les plus fréquentes en DS et en colle et celles dont les autres dépendent, à la fin les détails et les cas particuliers. Si les consignes de l\'élève parlent d\'utilité, de fréquence ou de priorité (par exemple « les verbes les plus courants d\'abord »), c\'est leur critère qui décide de cet ordre. Écris les cartes dans cet ordre et donne à chacune "rang" : 1 pour la plus utile, puis 2, 3… sans doublon.',
         '- "titre" est un titre court pour le chapitre (par exemple « Développements limités »).',
         '',
         'Écris le résultat avec l\'outil Write dans le fichier cartes.json du dossier courant, en JSON valide (antislashs du LaTeX doublés, comme l\'exige JSON), au format :',
-        '{"titre": "...", "cartes": [{"type": "classique|qcm|trou|saisie", "question": "...", "reponse": "...", "attendu": "...", "mauvaises_reponses": ["...", "...", "..."]}]}',
+        '{"titre": "...", "cartes": [{"rang": 1, "type": "classique|qcm|trou|saisie", "question": "...", "reponse": "...", "attendu": "...", "mauvaises_reponses": ["...", "...", "..."]}]}',
         '("mauvaises_reponses" seulement pour les QCM). Relis ensuite cartes.json et corrige-le s\'il contient une erreur. Ne réponds rien d\'autre que « fini ».',
     ]
     if consignes:
-        lines += ['', 'Consignes supplémentaires de l\'élève (à suivre si elles concernent les cartes) : ' + consignes]
+        lines += ['', 'Consignes supplémentaires de l\'élève (à suivre si elles concernent les cartes ou leur ordre) : ' + consignes]
     return '\n'.join(lines)
 
 
@@ -215,8 +216,15 @@ def validate(raw):
         raise JobError(f'Claude a produit un fichier illisible ({e.msg}). Réessaie.')
     if not isinstance(data, dict) or not isinstance(data.get('cartes'), list):
         raise JobError('Résultat inattendu (pas de liste de cartes). Réessaie.')
+    # Ordre de priorité : « rang » donné par Claude (1 = la plus utile) ; à défaut, l'ordre du fichier.
+    # Le rang n'est pas gardé : comme dans les paquets existants, c'est l'ordre des cartes qui fait la priorité.
+    def rang(item):
+        i, c = item
+        r = c.get('rang') if isinstance(c, dict) else None
+        return (r if isinstance(r, int) and not isinstance(r, bool) and r > 0 else 10**6 + i, i)
+    ordered = [c for _, c in sorted(enumerate(data['cartes'][:120]), key=rang)]
     cartes = []
-    for c in data['cartes'][:120]:
+    for c in ordered:
         if not isinstance(c, dict):
             continue
         t = c.get('type') if c.get('type') in TYPE_LABELS else 'classique'

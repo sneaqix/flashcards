@@ -15,6 +15,8 @@ Appli web de flashcards pour réviser la prépa TSI, sur PC et téléphone : htt
 - Carnets de français-philo (thème « Les arcanes de la création ») : citations par œuvre (page, citation,
   contexte, justification, triées par page) et résumés des chapitres, un onglet par œuvre.
 - Statistiques détaillées (depuis les Réglages) et réglages par matière.
+- Ordre des paquets (Réglages › Ordre des paquets, ou au moment d'importer un PDF) : dans chaque matière, les nouvelles cartes
+  sortent d'abord du paquet classé 1er, puis du 2e quand le 1er n'en a plus ; les paquets sans priorité viennent ensuite.
 - Notifications web envoyées par le serveur de la classe : rappels (cartes du jour, série) et « cartes générées » à la fin d'un import de PDF ; sur iPhone, depuis l'appli ajoutée à l'écran d'accueil.
 - Sept chartes graphiques au choix (Cahier, Tableau, Épuré, Bibliothèque, Néo-brutal, Pastel, Terminal), chacune en clair et en sombre.
 - Planificateur d'examen : pour chaque DS ou colle du calendrier avec ses chapitres, une dose quotidienne de cartes s'ajoute à la révision du jour (tout découvert avant les 3 derniers jours, puis tout revu une dernière fois).
@@ -39,6 +41,7 @@ js/settings.js        réglages
 js/sync.js            synchronisation et chargement des cartes
 js/github.js          accès à l'API GitHub
 js/importer.js        import d'un cours : envoi au serveur, suivi en direct, relecture
+js/deckrank.js        ordre de priorité des paquets (settings.deckRank)
 js/classeur.js        onglet Classeur : liste, ajout, modification des documents
 js/viewer.js          lecteur PDF (PDF.js) et annotations
 js/carnets.js         carnets de citations et de résumés (carnets/*.json du dépôt privé)
@@ -91,6 +94,8 @@ La progression est stockée dans `progress.json` du dépôt privé. Le jeton res
 Onglet Cartes, « Importer un cours (PDF) » : choisir le PDF (20 Mo au plus), la destination, le nombre et les types
 de cartes, puis « Générer ». Réservé aux comptes. Le PDF part dans Supabase, le serveur le traite avec Claude,
 et les cartes apparaissent à relire dans l'appli (même après l'avoir fermée, ou sur un autre appareil).
+Claude classe les cartes de la plus utile à la moins utile (en suivant les consignes de l'élève quand elles parlent
+d'utilité ou de fréquence) : comme dans les autres paquets, c'est l'ordre des cartes qui fait leur priorité.
 
 ```
 tools/supabase-pdf.sql         table pdf_jobs, bucket pdf-imports, quota et file d'attente (à lancer dans le SQL Editor)

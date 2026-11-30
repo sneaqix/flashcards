@@ -276,6 +276,11 @@
         <label for="impChap">Chapitre</label>
         <select id="impChap"></select>
       </div>
+      <div class="field">
+        <label for="impRank">Rang de ce paquet</label>
+        <select id="impRank"></select>
+        <p class="sub">Les nouvelles cartes de la matière sortent d'abord du paquet classé 1er. Modifiable ensuite dans Réglages › Ordre des paquets.</p>
+      </div>
     </div>
 
     <div id="impSetup2" class="stack-col">
@@ -320,7 +325,7 @@
       <div class="panel">
         <h2>Relis les cartes</h2>
         <p class="sub" id="impCount2"></p>
-        <p class="sub">Décoche celles à ne pas garder. « Modifier » permet de corriger une carte ou de changer son type.</p>
+        <p class="sub">Elles sont classées de la plus utile à la moins utile : c'est dans cet ordre que tu découvriras les nouvelles. Décoche celles à ne pas garder. « Modifier » permet de corriger une carte ou de changer son type.</p>
         <div class="row">
           <button id="impAll" class="ghost small" type="button">Tout cocher</button>
           <button id="impNone" class="ghost small" type="button">Tout décocher</button>
@@ -810,6 +815,13 @@
         <p class="sub limits-total" id="limitsTotal"></p>
         <p class="status" id="sStatus" role="status"></p>
     
+        </div>
+      </details>
+      <details class="acc" data-acc="ordre">
+        <summary><span class="acc-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.5M3.5 12h.5M3.5 18h.5"/></svg></span><span class="acc-t"><b>Ordre des paquets</b><span class="acc-sum" id="sum-ordre"></span></span><span class="acc-chev" aria-hidden="true"></span></summary>
+        <div class="acc-body form">
+        <p class="sub">Dans chaque matière, les nouvelles cartes du jour sortent d'abord du paquet classé 1er, dans l'ordre de ses cartes (les plus utiles d'abord), puis du 2e quand le 1er n'en a plus, et ainsi de suite. Les paquets « sans priorité » passent ensuite, en alternance. Les révisions des cartes déjà vues ne changent pas. Glisse les paquets classés avec ⠿ ou choisis leur rang.</p>
+        <div id="deckRank" class="checklist"></div>
         </div>
       </details>
       <details class="acc" data-acc="planif">

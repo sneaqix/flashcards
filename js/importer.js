@@ -8,6 +8,8 @@ import {
 import { updateChapterFile, createChapterFile } from './sync.js?v=20261129160412';
 import { addDocument } from './classeur.js?v=20261129160412';
 import { showChapterCards } from './editor.js?v=20261129160412';
+import { rankedDecks, rankOptions, setDeckRank } from './deckrank.js?v=20261129160412';
+import * as S from './store.js?v=20261129160412';
 
 const MAX_MB = 20;
 const TYPES = ['classique', 'qcm', 'trou', 'saisie'];
@@ -23,6 +25,7 @@ let pollTimer = null;
 let sending = false;      // envoi du PDF en cours
 let quotaLeft = null;     // envois restants aujourd'hui (999 : illimité)
 let importDocId = null;   // document du classeur utilisé pour l'import (déjà rangé)
+let rankChoice = null;    // rang choisi pour le paquet (null : rang actuel du paquet, ou sans priorité s'il est nouveau)
 
 // ---------- Conservation sur l'appareil ----------
 // La relecture en cours est gardée dans le stockage local (les modifications de l'élève avec).
@@ -147,6 +150,17 @@ function updateDest() {
   const isNew = $('impDestNew').checked;
   $('impNewBox').hidden = !isNew;
   $('impChapBox').hidden = isNew;
+  fillRank();
+}
+// « Rang de ce paquet : sans priorité / 1er / 2e / … » : par défaut, le rang actuel du paquet choisi.
+function fillRank() {
+  const mat = $('impMat').value;
+  const ranked = rankedDecks(mat).map((c) => c.id);
+  const chap = $('impDestNew').checked ? null : $('impChap').value;
+  const cur = chap ? ranked.indexOf(chap) + 1 : 0;
+  const max = cur ? ranked.length : ranked.length + 1;
+  const want = rankChoice == null ? cur : Math.max(0, Math.min(max, rankChoice));
+  $('impRank').innerHTML = rankOptions(max, want);
 }
 
 function renderImport() {
@@ -168,6 +182,7 @@ function restoreDest() {
   if (draft.dest === 'old' && !$('impDestOld').disabled) $('impDestOld').checked = true; else $('impDestNew').checked = true;
   if (draft.chap && state.byId.has(draft.chap)) $('impChap').value = draft.chap;
   $('impNewName').value = draft.newName || draft.titre || '';
+  rankChoice = Number.isInteger(draft.rank) ? draft.rank : null;
   updateDest();
 }
 function rememberDest() {
@@ -176,6 +191,7 @@ function rememberDest() {
   draft.dest = $('impDestNew').checked ? 'new' : 'old';
   draft.newName = $('impNewName').value;
   draft.chap = $('impChap').value;
+  draft.rank = rankChoice;
   saveDraftSoon();
 }
 
@@ -255,6 +271,7 @@ async function generate() {
           // Nom du paquet, pour la notification « cartes créées dans le paquet … » envoyée par le serveur.
           chapNom: ($('impDestNew').checked ? '' : ((state.byId.get($('impChap').value) || {}).nom || '')).slice(0, 100),
           docId: importDocId,
+          rang: Number($('impRank').value) || 0,
         },
         p_garder_pdf: !importDocId && $('impKeep').checked,
       });
@@ -334,7 +351,7 @@ function jobDone(j) {
   const cards = (res.cartes || []).map((g) => toDeckCard(g, newId())).filter((c) => c.q);
   draft = {
     titre, fileName: j.nom_fichier, mat: d.mat, dest: d.dest, chap: d.chap,
-    newName: d.newName || titre, docId: d.docId || null,
+    newName: d.newName || titre, docId: d.docId || null, rank: Number.isInteger(d.rang) ? d.rang : null,
     jobId: j.id, pdfPath: j.garder_pdf ? j.fichier : null,
     cards: cards.map((card) => ({ keep: true, card })),
   };
@@ -532,6 +549,9 @@ async function save() {
       ch = state.byId.get($('impChap').value);
     }
     await updateChapterFile(ch, (list) => [...list, ...kept], 'Ajoute ' + plural(kept.length, 'carte générée', 'cartes générées') + ' depuis ' + draft.fileName);
+    // Rang du paquet dans sa matière (propre au compte, enregistré avec les réglages).
+    setDeckRank(ch.matiere, ch.id, Number($('impRank').value) || 0);
+    const rang = S.deckRankOf(state.progress.settings, ch.matiere, ch.id);
     let stored = '';
     if (draft.pdfPath && !draft.docId && canSync()) {
       // Le cours est rangé dans le classeur, dans le même chapitre que ses cartes (case cochée à l'envoi).
@@ -546,7 +566,7 @@ async function save() {
       }
     }
     closeDraftJob(draft);
-    toast(plural(kept.length, 'carte ajoutée', 'cartes ajoutées') + ' à « ' + ch.nom + ' ».' + stored);
+    toast(plural(kept.length, 'carte ajoutée', 'cartes ajoutées') + ' à « ' + ch.nom + ' »' + (rang ? ', paquet classé ' + (rang === 1 ? '1er' : rang + 'e') : '') + '.' + stored);
     draft = null;
     saveDraft();
     pdfFile = null;
@@ -565,6 +585,7 @@ function resetSetup() {
   $('impConsignes').value = '';
   $('impKeep').checked = false;
   $('impKeepBox').hidden = false;
+  rankChoice = null;
   setStatus('impStatus', '');
   setStatus('impSaveStatus', '');
 }
@@ -592,6 +613,10 @@ export function bindImport() {
   $('impCancel').addEventListener('click', cancelJob);
   $('impAll').addEventListener('click', () => { draft.cards.forEach((c) => { c.keep = true; }); saveDraft(); renderReview(); });
   $('impNone').addEventListener('click', () => { draft.cards.forEach((c) => { c.keep = false; }); saveDraft(); renderReview(); });
+  $('impChap').addEventListener('change', fillRank);
+  // Un autre paquet choisi : le rang proposé redevient le sien.
+  ['impMat', 'impChap', 'impDestNew', 'impDestOld'].forEach((id) => $(id).addEventListener('change', () => { rankChoice = null; fillRank(); }));
+  $('impRank').addEventListener('change', () => { rankChoice = Number($('impRank').value) || 0; rememberDest(); });
   ['impMat', 'impChap', 'impDestNew', 'impDestOld'].forEach((id) => $(id).addEventListener('change', rememberDest));
   $('impNewName').addEventListener('input', rememberDest);
   $('impResume').addEventListener('click', openImport);
