@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261130065638">
-<link rel="stylesheet" href="css/themes.css?v=20261130065638">
+<link rel="stylesheet" href="css/app.css?v=20261205225136">
+<link rel="stylesheet" href="css/themes.css?v=20261205225136">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -419,6 +419,153 @@
       </div>
     </div>
     <p class="status" id="fStatus" role="status"></p>
+  </section>
+
+  <!-- ============ Astuces (js/astuces.js, réservé aux comptes avec features.astuces) ============ -->
+  <section id="view-astuces" class="view" hidden>
+    <div class="summary">
+      <div>
+        <p class="big"><strong id="asDue">0</strong> <span id="asDueLbl">astuce à revoir aujourd'hui</span></p>
+        <p class="sub" id="asDueDetail"></p>
+      </div>
+      <button id="asStart" class="primary" type="button">Réviser</button>
+    </div>
+    <p class="status" id="asStatus" role="status"></p>
+    <div class="panel form as-filters">
+      <input id="asSearch" type="search" placeholder="Rechercher une astuce" aria-label="Rechercher une astuce" autocomplete="off">
+      <div class="as-two">
+        <select id="asPaquet" aria-label="Paquet"></select>
+        <select id="asType" aria-label="Type d'erreur"></select>
+      </div>
+    </div>
+    <details id="asPaquetsBox" class="panel as-paquets">
+      <summary>Gérer les paquets</summary>
+      <div id="asPqList" class="as-pq"></div>
+      <form id="asNewPaquet" class="as-newpaquet">
+        <input id="asNewMat" type="text" list="asMatList" placeholder="Matière (nouvelle ou existante)" aria-label="Matière" autocomplete="off" required>
+        <input id="asNewNom" type="text" placeholder="Chapitre" aria-label="Chapitre" autocomplete="off" required>
+        <button class="ghost" type="submit">+ Ajouter le chapitre</button>
+      </form>
+      <datalist id="asMatList"></datalist>
+      <p class="status" id="asPqStatus" role="status"></p>
+    </details>
+    <div class="as-countrow">
+      <p class="sub" id="asCount"></p>
+      <button id="asRefresh" class="ghost small" type="button">Actualiser</button>
+    </div>
+    <ul id="asList" class="as-list"></ul>
+    <button id="asMore" class="ghost" type="button" hidden>Afficher plus</button>
+    <div class="as-addbar">
+      <button id="asQuickAdd" class="primary" type="button">+ Nouvelle astuce</button>
+    </div>
+    <dialog id="asQuick" class="note-dlg as-quick" aria-labelledby="asQuickTitle">
+      <div class="form as-quick-body">
+        <h2 id="asQuickTitle">Ajout rapide</h2>
+        <label for="asqTrig">Si je vois…</label>
+        <div id="asqSymbar"></div>
+        <textarea id="asqTrig" rows="3" placeholder="Formules entre $ $, par exemple $\int_0^1 f$"></textarea>
+        <label for="asqPaquet">Paquet</label>
+        <select id="asqPaquet"></select>
+        <p class="sub">Le réflexe pourra être ajouté plus tard : l'astuce reste « à compléter » d'ici là.</p>
+        <p class="status" id="asqStatus" role="status"></p>
+        <div class="row">
+          <button id="asqCancel" class="ghost" type="button">Annuler</button>
+          <button id="asqAdd" class="primary" type="button">Ajouter</button>
+        </div>
+        <button id="asqMore" class="linklike" type="button">Ajouter et compléter maintenant</button>
+      </div>
+    </dialog>
+  </section>
+
+  <section id="view-astuce" class="view" hidden>
+    <div class="bar-top">
+      <button id="asfBack" class="ghost" type="button">Retour</button>
+      <span class="mode-label" id="asfTitle">Nouvelle astuce</span>
+      <span></span>
+    </div>
+    <div class="panel form as-form">
+      <div id="asfSymbar"></div>
+      <label for="asfTrig">Si je vois…</label>
+      <textarea id="asfTrig" rows="3" placeholder="Formules entre $ $, par exemple $\sum u_n$ avec $u_n \sim \frac{1}{n^2}$"></textarea>
+      <label for="asfRefl">Je pense à…</label>
+      <textarea id="asfRefl" rows="3" placeholder="Le réflexe à avoir"></textarea>
+      <label for="asfEx">Exemple ou piège (facultatif)</label>
+      <textarea id="asfEx" rows="3"></textarea>
+      <div class="as-two">
+        <div class="field">
+          <label for="asfPaquet">Paquet</label>
+          <select id="asfPaquet"></select>
+        </div>
+        <div class="field">
+          <label for="asfType">Type d'erreur</label>
+          <select id="asfType"></select>
+        </div>
+      </div>
+    </div>
+    <p class="sub preview-label">Aperçu</p>
+    <article class="card as-card">
+      <p class="tag">Si je vois…</p>
+      <div class="face" id="aspTrig"></div>
+      <div class="as-back">
+        <p class="tag">Je pense à…</p>
+        <div class="face" id="aspRefl"></div>
+        <div id="aspExBox" class="as-ex" hidden>
+          <p class="tag">Exemple ou piège</p>
+          <div class="face" id="aspEx"></div>
+        </div>
+      </div>
+    </article>
+    <div class="row">
+      <button id="asfSave" class="primary" type="button">Enregistrer</button>
+      <button id="asfDelete" class="again" type="button">Supprimer</button>
+    </div>
+    <div id="asfConfirm" class="panel confirm" hidden>
+      <p>Supprimer définitivement cette astuce et son historique de révision ?</p>
+      <div class="row">
+        <button id="asfDeleteYes" class="again" type="button">Oui, supprimer</button>
+        <button id="asfDeleteNo" class="ghost" type="button">Annuler</button>
+      </div>
+    </div>
+    <p class="status" id="asfStatus" role="status"></p>
+  </section>
+
+  <section id="view-asrevue" class="view" hidden>
+    <div class="bar-top">
+      <button id="asrQuit" class="ghost" type="button">Retour</button>
+      <span class="mode-label" id="asrLabel">Astuces</span>
+      <span class="counter" id="asrCounter"></span>
+    </div>
+    <div id="asrMain" class="as-rev">
+      <div class="progress"><div id="asrProgress"></div></div>
+      <article class="card as-card" id="asrCard">
+        <p class="tag" id="asrTag"></p>
+        <p class="tag as-side">Si je vois…</p>
+        <div class="face" id="asrTrig"></div>
+        <div id="asrBack" class="as-back" hidden>
+          <p class="tag">Je pense à…</p>
+          <div class="face" id="asrRefl"></div>
+          <div id="asrExBox" class="as-ex" hidden>
+            <p class="tag">Exemple ou piège</p>
+            <div class="face" id="asrEx"></div>
+          </div>
+        </div>
+      </article>
+      <div class="actions">
+        <button id="asrShow" class="primary" type="button">Voir</button>
+        <div id="asrGrade" class="grade as-grade" hidden>
+          <button class="g g1" type="button" data-g="1">🔴 Raté<small></small></button>
+          <button class="g g2" type="button" data-g="2">🟠 Hésité<small></small></button>
+          <button class="g g3" type="button" data-g="3">🟢 Instantané<small></small></button>
+        </div>
+        <p class="status" id="asrStatus" role="status"></p>
+        <p class="keys">Espace : voir, puis Instantané · 1 à 3 : noter · Échap : quitter</p>
+      </div>
+    </div>
+    <div id="asrDone" class="panel" hidden>
+      <h2>Révision terminée</h2>
+      <p id="asrDoneText"></p>
+      <div class="row"><button id="asrDoneBack" class="primary" type="button">Continuer</button></div>
+    </div>
   </section>
 
   <!-- ============ Classeur ============ -->
@@ -1058,6 +1205,7 @@
   <button id="sideDaily" class="primary side-daily" type="button" title="Révision du jour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7Z"/></svg><span>Révision du jour</span></button>
   <a href="#reviser" data-tab="reviser" title="Réviser"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="12" height="16" rx="2"/><path d="M19 7v12a2 2 0 0 1-2 2H8"/></svg><span class="tab-label">Réviser</span><b class="tab-count" id="cnt-reviser" hidden></b></a>
   <a href="#bachotage" data-tab="bachotage" title="Bachotage"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6l1-7Z"/></svg><span class="tab-label">Bachotage</span></a>
+  <a href="#astuces" data-tab="astuces" title="Astuces" hidden><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z"/></svg><span class="tab-label">Astuces</span></a>
   <a href="#cartes" data-tab="cartes" title="Cartes"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13 7 4 4"/></svg><span class="tab-label">Cartes</span></a>
   <a href="#classeur" data-tab="classeur" title="Classeur"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="tab-label">Classeur</span></a>
   <a href="#calendrier" data-tab="calendrier" title="Calendrier"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span class="tab-label">Calendrier</span><b class="tab-count" id="cnt-calendrier" hidden></b></a>
@@ -1071,6 +1219,7 @@
   <div class="more-backdrop" data-close></div>
   <div class="more-panel" role="dialog" aria-modal="true" aria-label="Plus">
     <div class="more-grip" aria-hidden="true"></div>
+    <a href="#bachotage" data-close hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6l1-7Z"/></svg><span><b>Bachotage</b><small>Chapitres entiers, QCM et associations</small></span></a>
     <a href="#cartes" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13 7 4 4"/></svg><span><b>Cartes</b><small>Rechercher, modifier, importer un cours</small></span></a>
     <a href="#stats" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg><span><b>Statistiques</b><small>Révisions, rétention, prévisions</small></span></a>
     <a href="#classe" data-close hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/></svg><span><b>Camarades</b><small>Activité de révision de chaque compte</small></span></a>
@@ -1104,7 +1253,7 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261130065638"></script>
+<script type="module" src="js/app.js?v=20261205225136"></script>
 <dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
   <h2 id="entReturnTitle">Connexion à ton ENT</h2>
   <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>

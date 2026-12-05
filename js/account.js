@@ -1,7 +1,7 @@
 // Comptes : écran de connexion / inscription, section « Compte » des Réglages,
 // et pages réservées (Notes, Emploi du temps, Notifications) selon le compte.
-import { $, state, setStatus, toast } from './ui.js?v=20261130065638';
-import { SupaStore, readSession, signIn, signUp, signOut, changePassword } from './supa.js?v=20261130065638';
+import { $, state, setStatus, toast } from './ui.js?v=20261205225136';
+import { SupaStore, readSession, signIn, signUp, signOut, changePassword } from './supa.js?v=20261205225136';
 
 const LS_OWNER = 'fc.owner';
 // Données locales propres à un compte : effacées quand un autre compte se connecte sur cet appareil.
@@ -53,6 +53,15 @@ export function applyFeatures() {
   // Page Camarades : comptes administrateurs seulement (jamais en ancien mode GitHub).
   const admin = isSupabase() && hasFeature('admin');
   document.querySelectorAll('a[href="#classe"]').forEach((a) => { a.hidden = !admin; });
+  // Astuces : comptes avec features.astuces (jamais en ancien mode GitHub). Sur téléphone, l'onglet prend la place
+  // de Bachotage dans la barre du bas, et Bachotage passe dans « Plus » (css/app.css, html.astuces-on).
+  const astuces = isSupabase() && hasFeature('astuces');
+  state.astucesOn = astuces;
+  document.documentElement.classList.toggle('astuces-on', astuces);
+  document.querySelectorAll('a[href="#astuces"]').forEach((a) => { a.hidden = !astuces; });
+  document.querySelectorAll('#moreSheet a[href="#bachotage"]').forEach((a) => { a.hidden = !astuces; });
+  const more = $('tabMore');
+  if (more) more.setAttribute('aria-label', 'Plus : ' + (astuces ? 'Bachotage, ' : '') + 'Cartes, Statistiques, Notes, Réglages');
   // Notifications : ouvertes à tous les comptes.
   const np = $('notifPanel');
   if (np) np.hidden = false;

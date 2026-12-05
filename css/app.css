@@ -1165,3 +1165,94 @@ body.gated .app, body.gated .tabs { visibility: hidden; }
   .ct-row > span:first-child { grid-column: 1 / -1; }
   .ct-row > span[data-l]::before { content: attr(data-l); display: block; font-size: 0.7rem; color: var(--muted); }
 }
+
+/* ---------- Astuces (js/astuces.js, js/astuces-revision.js) ---------- */
+/* Téléphone : quand l'onglet est ouvert au compte, il prend la place de Bachotage dans la barre du bas. */
+@media (max-width: 899px) { html.astuces-on .tabs a[data-tab="bachotage"] { display: none; } }
+#asStatus:empty, #asrStatus:empty { display: none; }
+.as-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+@media (max-width: 420px) { .as-two { grid-template-columns: 1fr; } }
+.as-countrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.as-countrow .ghost { color: var(--muted); }
+.as-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.as-item {
+  width: 100%; flex-direction: column; align-items: stretch; justify-content: flex-start; text-align: left; gap: 4px;
+  background: var(--card); border: 1px solid var(--line); color: var(--ink); font-weight: 400; padding: 12px 14px;
+}
+.as-where { font: 500 0.7rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.as-trig, .as-refl { min-width: 0; overflow-wrap: anywhere; overflow-x: auto; }
+.as-refl { color: var(--muted); font-size: 0.92rem; }
+.as-refl::before { content: "→ "; }
+.as-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.badge.as-b-todo { background: color-mix(in srgb, var(--hard) 18%, var(--card)); color: var(--hard); }
+.badge.as-b-type { background: var(--accent-soft); color: var(--accent); }
+.badge.as-b-due { background: color-mix(in srgb, var(--good) 16%, var(--card)); color: var(--good); }
+.as-empty { color: var(--muted); padding: 8px 2px; }
+#asMore { align-self: center; }
+/* Place pour le bouton flottant sous la dernière astuce */
+#view-astuces { padding-bottom: 72px; }
+
+/* Gestion des paquets */
+.as-paquets > summary { cursor: pointer; font: 600 1rem var(--font-display); min-height: 32px; display: flex; align-items: center; }
+.as-paquets.busy .as-pq, .as-paquets.busy .as-newpaquet { opacity: 0.6; pointer-events: none; }
+.as-pq { display: flex; flex-direction: column; gap: 10px; }
+.as-pq-mat { display: flex; flex-direction: column; gap: 6px; }
+.as-pq-mat + .as-pq-mat { border-top: 1px dashed var(--line); padding-top: 10px; }
+.as-pq-list { list-style: none; margin: 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 6px; }
+.as-pq-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.as-pq-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.as-pq-row.mat .as-pq-name { font: 600 1rem var(--font-display); }
+.as-pq-name small { font: 500 0.75rem var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.as-pq-rename input { flex: 1 1 160px; width: auto; }
+.as-newpaquet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; }
+@media (max-width: 560px) { .as-newpaquet { grid-template-columns: 1fr; } }
+
+/* Bouton flottant d'ajout rapide (même allure que celui des carnets), au-dessus de la barre d'onglets */
+.as-addbar {
+  position: fixed; z-index: 18; left: 50%; transform: translateX(-50%); width: min(608px, calc(100% - 24px));
+  bottom: calc(var(--tabs-h) + 14px + env(safe-area-inset-bottom, 0px)); display: flex;
+}
+.as-addbar button { flex: 1; box-shadow: 0 6px 20px var(--shadow); min-height: 50px; border-radius: var(--r3, 12px); }
+body.as-list .toast { bottom: calc(var(--tabs-h) + 78px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 900px) { .as-addbar { left: calc(50% + (var(--side-off) - var(--panel-off)) / 2); } }
+
+/* Ajout rapide */
+.as-quick { width: min(520px, calc(100vw - 24px)); }
+.as-quick-body { display: flex; flex-direction: column; gap: 10px; }
+.as-quick-body h2 { margin: 0; }
+.as-quick-body .linklike { align-self: center; }
+
+/* Barre de symboles LaTeX (js/symbar.js) : défile sur une ligne sur téléphone */
+.symbar { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: 2px 0 6px; }
+.symbar button {
+  flex: none; min-width: 44px; min-height: 40px; padding: 4px 10px;
+  background: var(--paper); border-color: var(--line); color: var(--ink); font: 500 1rem var(--font-body);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.symbar button:active { background: var(--accent-soft); border-color: var(--accent); }
+.as-form .symbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; background: var(--card); margin: -6px 0 0; padding-top: 6px; }
+@media (min-width: 900px) { .symbar { flex-wrap: wrap; overflow-x: visible; } }
+
+/* Fiche (aperçu et révision) */
+.as-card { min-height: 0; }
+.as-card .tag + .face { margin-top: -8px; }
+.as-back { display: flex; flex-direction: column; gap: 14px; border-top: 1px dashed var(--line); padding-top: 14px; }
+.as-ex { display: flex; flex-direction: column; gap: 6px; background: var(--paper); border-radius: var(--r1, 8px); padding: 10px 12px; }
+.as-ex .face { font-size: 1rem; }
+.as-rev { display: flex; flex-direction: column; gap: 14px; }
+#asrCard { min-height: 240px; cursor: pointer; }
+.as-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Téléphone : révision plein écran, boutons en bas à portée de pouce (comme #view-session) */
+@media (max-width: 899px) {
+  #view-asrevue { flex: 1; min-height: calc(100dvh - 26px - env(safe-area-inset-top, 0px)); gap: 10px; }
+  #view-asrevue .bar-top .ghost { min-height: 38px; padding: 6px 12px; }
+  #view-asrevue .as-rev { flex: 1; gap: 10px; }
+  #view-asrevue #asrCard { flex: 1; justify-content: center; min-height: 0; }
+  #view-asrevue .actions { position: sticky; bottom: 0; background: var(--paper); padding: 8px 0 calc(10px + env(safe-area-inset-bottom, 0px)); margin-top: auto; }
+  #view-asrevue #asrShow { min-height: 56px; font-size: 1.05rem; border-radius: var(--r3, 12px); }
+  #view-asrevue .grade .g { min-height: 64px; border-radius: var(--r3, 12px); border-width: 0; }
+  #view-asrevue .g1 { background: color-mix(in srgb, var(--again) 16%, var(--card)); }
+  #view-asrevue .g2 { background: color-mix(in srgb, var(--hard) 18%, var(--card)); color: var(--hard); }
+  #view-asrevue .g3 { background: color-mix(in srgb, var(--good) 18%, var(--card)); color: var(--good); }
+}

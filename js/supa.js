@@ -1,7 +1,7 @@
 // Comptes et données sur Supabase (sans bibliothèque : appels directs à son API).
 // SupaStore imite l'objet GitHub (getFile, putFile, getBinary, deleteFile) : le reste de l'appli
 // lit et écrit ses « fichiers » JSON de la même façon, mais dans la table docs du compte connecté.
-import { GitHubError } from './github.js?v=20261130065638';
+import { GitHubError } from './github.js?v=20261205225136';
 
 export const SUPABASE_URL = 'https://nqrnqpoklbcfncyxagcz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_filQAlr3dYL3jmKZ3UlrGQ_H2FdZGUF';
@@ -135,6 +135,14 @@ export class SupaStore {
   // Fonction de la base (RPC).
   async rpc(name, body = {}) {
     return call('POST', '/rest/v1/rpc/' + name, { token: await this.token(), body });
+  }
+
+  // Requête directe sur une table (règles RLS appliquées), par exemple rest('GET', 'astuces?select=*').
+  // Renvoie les lignes écrites pour POST et PATCH.
+  async rest(method, path, body) {
+    return call(method, '/rest/v1/' + path, {
+      token: await this.token(), body, headers: method === 'GET' || method === 'DELETE' ? {} : { Prefer: 'return=representation' },
+    });
   }
 
   async profile() {

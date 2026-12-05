@@ -21,6 +21,8 @@ Appli web de flashcards pour réviser la prépa TSI, sur PC et téléphone : htt
 - Sept chartes graphiques au choix (Cahier, Tableau, Épuré, Bibliothèque, Néo-brutal, Pastel, Terminal), chacune en clair et en sombre.
 - Planificateur d'examen : pour chaque DS ou colle du calendrier avec ses chapitres, une dose quotidienne de cartes s'ajoute à la révision du jour (tout découvert avant les 3 derniers jours, puis tout revu une dernière fois).
 - Import et export de paquets Anki (.apkg), images et textes à trous compris (Réglages › Paquets Anki).
+- Astuces (comptes activés seulement) : réflexes « Si je vois… → Je pense à… » en LaTeX, rangés dans leurs propres
+  paquets (matière › chapitre), avec type d'erreur, ajout rapide et révision espacée séparée des cartes.
 - Progression synchronisée dans un dépôt privé GitHub.
 
 ## Organisation
@@ -46,6 +48,10 @@ js/classeur.js        onglet Classeur : liste, ajout, modification des documents
 js/viewer.js          lecteur PDF (PDF.js) et annotations
 js/carnets.js         carnets de citations et de résumés (carnets/*.json du dépôt privé)
 js/anki.js            import et export de paquets Anki (.apkg)
+js/astuces.js         onglet Astuces : liste, filtres, paquets, formulaire, ajout rapide
+js/astuces-data.js    accès aux tables des astuces (Supabase) et planification
+js/astuces-revision.js  révision espacée des astuces
+js/symbar.js          barre de symboles LaTeX (insère au curseur, garde le clavier du téléphone ouvert)
 vendor/               JSZip, sql.js et fzstd (lecture et écriture des paquets Anki)
 js/agenda.js          onglet Calendrier (stocké dans agenda.json du dépôt privé)
 js/notifs.js          réglages des notifications et abonnement de l'appareil
@@ -117,6 +123,35 @@ server/flashcards-pdf.service  service systemd qui fait tourner le script
   Journal : `journalctl -u flashcards-pdf -f`. Après une mise à jour du script : `sudo systemctl restart flashcards-pdf`.
 - `claude` est lancé en mode `--restricted` avec seulement Read et Write, dans un dossier temporaire, sans la clé
   dans son environnement : il ne voit que le PDF et le fichier de cartes qu'il écrit.
+
+## Astuces
+
+Onglet personnel de « réflexes » : un **déclencheur** (« Si je vois… »), un **réflexe** (« Je pense à… »), un exemple ou
+piège facultatif, tous en LaTeX, avec un paquet et un type d'erreur facultatifs (CO cours, MÉ méthode, RA raisonnement,
+RÉ rédaction, CA calcul, TP temps). Réservé aux comptes Supabase dont `profiles.features` contient `"astuces": true`.
+Sur téléphone, l'onglet prend alors la place de Bachotage dans la barre du bas (Bachotage passe dans « Plus ») ;
+sur ordinateur, il s'ajoute à la barre latérale. Pour les autres comptes et l'ancien mode GitHub, rien ne change.
+
+- **Paquets d'astuces** propres à l'onglet (matière › chapitre), indépendants des paquets de cartes. Supprimer un
+  chapitre ou une matière ne supprime pas ses astuces : elles passent en « sans paquet ».
+- **Ajout rapide** (bouton « + Nouvelle astuce ») : seul le déclencheur est demandé. Tant que le réflexe est vide,
+  l'astuce est « à compléter » et n'est pas proposée en révision.
+- **Révision espacée** avec le même algorithme et les mêmes réglages que les cartes (`schedule()` de
+  `js/scheduler.js`), trois boutons : Raté (note 1), Hésité (2), Instantané (3). Pas de limite de nouvelles astuces.
+  Une astuce en apprentissage peut revenir jusqu'à 20 minutes avant l'heure prévue.
+- **Complètement séparée de la révision des cartes** : rien dans `progress.json`, la révision du jour, la série,
+  les statistiques, les rappels ni la page Camarades.
+
+```
+tools/supabase-astuces.sql   tables astuce_paquets, astuces, astuce_revisions et leurs règles (à lancer dans le SQL Editor)
+```
+
+Activer l'onglet pour un compte (identifiant en minuscules) :
+
+```sql
+update public.profiles set features = features || '{"astuces": true}'::jsonb
+where username = lower('identifiant') returning username, features;
+```
 
 ## Classeur
 
