@@ -1,15 +1,15 @@
 // Onglet Astuces : liste, filtres, gestion des paquets, formulaire avec aperçu et ajout rapide.
 // Réservé aux comptes Supabase dont profiles.features contient astuces = true (state.astucesOn, js/account.js).
 // Données : js/astuces-data.js ; révision : js/astuces-revision.js.
-import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261205234150';
+import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261206000722';
 import {
   ast, loadAstuces, matieres, paquetOf, paquetLabel, createPaquet, renamePaquet, renameMatiere, deletePaquet, deleteMatiere,
   saveAstuce, deleteAstuce, setFavori, setPhoto, isDue, isNew, TYPES_ERREUR, typeInfo,
-} from './astuces-data.js?v=20261205234150';
-import { attachSymbar } from './symbar.js?v=20261205234150';
-import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261205234150';
-import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261205234150';
-import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261205234150';
+} from './astuces-data.js?v=20261206000722';
+import { attachSymbar } from './symbar.js?v=20261206000722';
+import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261206000722';
+import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261206000722';
+import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261206000722';
 
 const PAGE = 50; // astuces affichées à la fois (MathJax met en forme chacune)
 // paquet : '' (tous), 'none' (sans paquet), 'm:<matière>' ou 'p:<id du chapitre>' ; fav : seulement les favoris.
@@ -90,9 +90,40 @@ export function renderAstuces() {
   $('asPaquet').value = filters.paquet;
   $('asType').value = filters.type;
   paintFavFilter();
+  paintFilterCount();
   renderSummary();
   renderList();
   renderPaquets();
+}
+
+// ---------- Filtres repliables (téléphone) et panneau des paquets ----------
+// Sur téléphone, les filtres sont repliés par défaut ; l'état est gardé sur l'appareil.
+// À partir de 900 px, ils sont toujours dépliés (css/app.css) et le bouton « Filtres » est masqué.
+const LS_FILTRES = 'fc.asFiltres';
+function filtersOpen() {
+  try { return localStorage.getItem(LS_FILTRES) === '1'; } catch (e) { return false; }
+}
+function paintFiltersOpen(open) {
+  $('asFilters').classList.toggle('collapsed', !open);
+  $('asFilterToggle').setAttribute('aria-expanded', String(open));
+}
+function toggleFilters() {
+  const open = $('asFilters').classList.contains('collapsed');
+  try { localStorage.setItem(LS_FILTRES, open ? '1' : '0'); } catch (e) { /* indisponible */ }
+  paintFiltersOpen(open);
+}
+function paintFilterCount() {
+  const n = (filters.paquet ? 1 : 0) + (filters.type ? 1 : 0) + (filters.fav ? 1 : 0);
+  $('asFilterCount').textContent = n;
+  $('asFilterCount').hidden = !n;
+  $('asFilterToggle').setAttribute('aria-label', 'Filtres' + (n ? ' (' + n + ' actif' + (n > 1 ? 's' : '') + ')' : ''));
+}
+function togglePaquets() {
+  const open = $('asPaquetsBox').hidden;
+  $('asPaquetsBox').hidden = !open;
+  $('asPqToggle').classList.toggle('on', open);
+  $('asPqToggle').setAttribute('aria-expanded', String(open));
+  if (open) $('asPaquetsBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 function renderSummary() {
@@ -101,12 +132,13 @@ function renderSummary() {
   const fresh = due.filter(isNew).length;
   const todo = pool.filter((a) => a.a_completer).length;
   $('asDue').textContent = due.length;
-  $('asDueLbl').textContent = (due.length > 1 ? 'astuces' : 'astuce') + ' à revoir aujourd\'hui';
+  $('asDueLbl').textContent = (due.length > 1 ? 'astuces' : 'astuce') + ' à revoir';
   const parts = [];
   if (filters.paquet) parts.push(filterLabel());
   if (due.length) parts.push((due.length - fresh) + ' déjà vue' + (due.length - fresh > 1 ? 's' : '') + ' · ' + plural(fresh, 'nouvelle', 'nouvelles'));
   if (todo) parts.push(plural(todo, 'à compléter, pas encore révisée', 'à compléter, pas encore révisées'));
   $('asDueDetail').textContent = parts.join(' · ');
+  $('asDue').closest('.as-summary').title = parts.join(' · '); // téléphone : la ligne de détail est masquée
   $('asStart').disabled = !due.length;
 }
 
@@ -298,17 +330,25 @@ export function openAstuce(id, preset = {}) {
   if (f) f.focus();
 }
 
+// Aperçu LaTeX sous un champ, affiché seulement s'il contient du texte (HTML échappé par renderFace).
+function livePreview(fieldId) {
+  const text = $(fieldId).value.trim();
+  const box = $(fieldId + 'Prev');
+  box.hidden = !text;
+  if (text) renderFace(box, text); else box.innerHTML = '';
+}
 function renderPreview() {
-  renderFace($('aspTrig'), $('asfTrig').value.trim() || '…');
-  renderFace($('aspRefl'), $('asfRefl').value.trim() || '…');
-  const ex = $('asfEx').value.trim();
-  $('aspExBox').hidden = !ex;
-  if (ex) renderFace($('aspEx'), ex);
+  ['asfTrig', 'asfRefl', 'asfEx'].forEach(livePreview);
 }
 let previewTimer;
 function updatePreview() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(renderPreview, 250);
+}
+let quickTimer;
+function updateQuickPreview() {
+  clearTimeout(quickTimer);
+  quickTimer = setTimeout(() => livePreview('asqTrig'), 250);
 }
 
 function setFormBusy(busy) {
@@ -436,6 +476,7 @@ function openQuick() {
   fillPaquetSelect($('asqPaquet'), false);
   $('asqPaquet').value = filters.paquet.startsWith('p:') ? filters.paquet.slice(2) : '';
   $('asqTrig').value = '';
+  livePreview('asqTrig');
   setStatus('asqStatus', '');
   const dlg = $('asQuick');
   try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
@@ -478,8 +519,8 @@ export function bindAstuces() {
   fillTypeSelect($('asfType'), false);
 
   // Liste et filtres
-  $('asPaquet').addEventListener('change', () => { filters.paquet = $('asPaquet').value; shown = PAGE; renderSummary(); renderList(); });
-  $('asType').addEventListener('change', () => { filters.type = $('asType').value; shown = PAGE; renderList(); });
+  $('asPaquet').addEventListener('change', () => { filters.paquet = $('asPaquet').value; shown = PAGE; paintFilterCount(); renderSummary(); renderList(); });
+  $('asType').addEventListener('change', () => { filters.type = $('asType').value; shown = PAGE; paintFilterCount(); renderList(); });
   let searchTimer;
   $('asSearch').addEventListener('input', () => {
     clearTimeout(searchTimer);
@@ -492,7 +533,10 @@ export function bindAstuces() {
     const b = e.target.closest('.as-item');
     if (b) openAstuce(b.dataset.id);
   });
-  $('asFavFilter').addEventListener('click', () => { filters.fav = !filters.fav; shown = PAGE; paintFavFilter(); renderList(); });
+  $('asFavFilter').addEventListener('click', () => { filters.fav = !filters.fav; shown = PAGE; paintFavFilter(); paintFilterCount(); renderList(); });
+  paintFiltersOpen(filtersOpen());
+  $('asFilterToggle').addEventListener('click', toggleFilters);
+  $('asPqToggle').addEventListener('click', togglePaquets);
   $('asTest').addEventListener('click', () => openModeSetup('test', filters.paquet));
   $('asEpreuve').addEventListener('click', () => openModeSetup('epreuve', filters.paquet));
   // Fiche ouverte depuis le bilan d'un test (js/astuces-revision.js).
@@ -524,6 +568,7 @@ export function bindAstuces() {
 
   // Ajout rapide
   attachSymbar($('asqSymbar'), [$('asqTrig')]);
+  $('asqTrig').addEventListener('input', updateQuickPreview);
   $('asQuickAdd').addEventListener('click', openQuick);
   $('asqCancel').addEventListener('click', closeQuick);
   $('asqAdd').addEventListener('click', quickAdd);

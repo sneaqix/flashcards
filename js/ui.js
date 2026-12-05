@@ -1,5 +1,5 @@
 // État partagé de l'appli et petits outils d'affichage.
-import * as S from './store.js?v=20261205234150';
+import * as S from './store.js?v=20261206000722';
 
 export const $ = (id) => document.getElementById(id);
 export const TABS = ['reviser', 'bachotage', 'astuces', 'cartes', 'classeur', 'calendrier', 'stats', 'notes', 'classe', 'parametres'];
@@ -160,7 +160,7 @@ export function showView(name) {
   const hTab = document.getElementById('hTab');
   if (hTab && label) hTab.textContent = label;
   document.body.classList.toggle('reviewing', name === 'session' || name === 'asrevue');
-  document.body.classList.toggle('as-list', name === 'astuces');
+  document.body.classList.toggle('astuces-liste', name === 'astuces'); // pas « as-list » : c'est la classe des listes <ul>
   document.body.classList.toggle('in-session', ['session', 'done', 'assoc', 'lecteur', 'carnet', 'entree', 'asrevue'].includes(name) || (name === 'carte' && (state.editReturn === 'session' || fromViewer)));
   document.body.classList.toggle('reading', name === 'lecteur');
   document.body.classList.toggle('cal', name === 'calendrier');

@@ -4,13 +4,15 @@
 // Le curseur se place dans la première paire d'accolades ; un texte sélectionné y est mis.
 // Hors d'une formule, le symbole est entouré de $…$ automatiquement.
 
+// label : texte du bouton ; html (facultatif, fixe et sans donnée saisie) : rendu à la place du texte, pour éviter
+// les caractères en exposant ou en indice que certaines polices n'ont pas (ils s'affichent en carré).
 export const SYMBOLS = [
   { label: '$…$', title: 'Formule', dollar: true },
-  { label: 'a⁄b', title: 'Fraction', tex: '\\frac{}{}' },
+  { label: 'a/b', title: 'Fraction', tex: '\\frac{}{}', html: '<span class="sb-frac"><span>a</span><span>b</span></span>' },
   { label: '√', title: 'Racine', tex: '\\sqrt{}' },
-  { label: 'xⁿ', title: 'Puissance', tex: '^{}' },
-  { label: 'xₙ', title: 'Indice', tex: '_{}' },
-  { label: '∫ₐᵇ', title: 'Intégrale avec bornes', tex: '\\int_{}^{} ' },
+  { label: 'xⁿ', title: 'Puissance', tex: '^{}', html: 'x<sup>n</sup>' },
+  { label: 'xₙ', title: 'Indice', tex: '_{}', html: 'x<sub>n</sub>' },
+  { label: '∫ₐᵇ', title: 'Intégrale avec bornes', tex: '\\int_{}^{} ', html: '∫<span class="sb-lims"><sup>b</sup><sub>a</sub></span>' },
   { label: 'Σ', title: 'Somme', tex: '\\sum_{}^{} ' },
   { label: 'lim', title: 'Limite', tex: '\\lim_{} ' },
   { label: '∞', title: 'Infini', tex: '\\infty' },
@@ -21,7 +23,7 @@ export const SYMBOLS = [
   { label: '≥', title: 'Supérieur ou égal', tex: '\\geq' },
   { label: '≠', title: 'Différent', tex: '\\neq' },
   { label: '≈', title: 'Environ égal', tex: '\\approx' },
-  { label: 'v⃗', title: 'Vecteur', tex: '\\vec{}' },
+  { label: 'vec', title: 'Vecteur', tex: '\\vec{}', html: '<span class="sb-vec">v</span>' },
   { label: 'α', title: 'alpha', tex: '\\alpha' },
   { label: 'β', title: 'bêta', tex: '\\beta' },
   { label: 'λ', title: 'lambda', tex: '\\lambda' },
@@ -93,7 +95,7 @@ export function attachSymbar(bar, fields) {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.gly = '1'; // pas d'animation du premier caractère (js/app.js)
-    b.textContent = sym.label;
+    if (sym.html) b.innerHTML = sym.html; else b.textContent = sym.label;
     b.title = sym.title;
     b.setAttribute('aria-label', sym.title);
     // Le bouton ne prend pas le focus : le champ le garde et le clavier du téléphone reste ouvert.

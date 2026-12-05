@@ -1190,10 +1190,9 @@ body.gated .app, body.gated .tabs { visibility: hidden; }
 .as-empty { color: var(--muted); padding: 8px 2px; }
 #asMore { align-self: center; }
 /* Place pour le bouton flottant sous la dernière astuce */
-#view-astuces { padding-bottom: 72px; }
+#view-astuces { padding-bottom: calc(50px + 14px + env(safe-area-inset-bottom, 0px)); }
 
 /* Gestion des paquets */
-.as-paquets > summary { cursor: pointer; font: 600 1rem var(--font-display); min-height: 32px; display: flex; align-items: center; }
 .as-paquets.busy .as-pq, .as-paquets.busy .as-newpaquet { opacity: 0.6; pointer-events: none; }
 .as-pq { display: flex; flex-direction: column; gap: 10px; }
 .as-pq-mat { display: flex; flex-direction: column; gap: 6px; }
@@ -1212,9 +1211,11 @@ body.gated .app, body.gated .tabs { visibility: hidden; }
   position: fixed; z-index: 18; left: 50%; transform: translateX(-50%); width: min(608px, calc(100% - 24px));
   bottom: calc(var(--tabs-h) + 14px + env(safe-area-inset-bottom, 0px)); display: flex;
 }
-.as-addbar button { flex: 1; box-shadow: 0 6px 20px var(--shadow); min-height: 50px; border-radius: var(--r3, 12px); }
-body.as-list .toast { bottom: calc(var(--tabs-h) + 78px + env(safe-area-inset-bottom, 0px)); }
-@media (min-width: 900px) { .as-addbar { left: calc(50% + (var(--side-off) - var(--panel-off)) / 2); } }
+.as-addbar button { flex: 1; gap: 8px; box-shadow: 0 6px 20px var(--shadow); min-height: 50px; border-radius: var(--r3, 12px); }
+body.astuces-liste .toast { bottom: calc(var(--tabs-h) + 78px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 900px) {
+  .as-addbar { left: calc(50% + (var(--side-off) - var(--panel-off)) / 2); width: min(608px, calc(100vw - var(--side-off) - var(--panel-off) - 56px)); }
+}
 
 /* Ajout rapide */
 .as-quick { width: min(520px, calc(100vw - 24px)); }
@@ -1272,11 +1273,6 @@ body.as-list .toast { bottom: calc(var(--tabs-h) + 78px + env(safe-area-inset-bo
 .as-cardhead .tag { padding-top: 10px; }
 #asFavFilter.on { background: var(--hard); border-color: var(--hard); color: var(--card); }
 
-.as-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.as-modes button { flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 12px 14px; background: var(--card); }
-.as-modes b { font: 600 1rem var(--font-display); }
-.as-modes small { font-weight: 400; font-size: 0.85rem; color: var(--muted); }
-@media (max-width: 420px) { .as-modes { grid-template-columns: 1fr; } }
 
 .as-checklist .checkgroup { padding: 10px 14px; }
 .as-checklist small { color: var(--muted); }
@@ -1316,3 +1312,71 @@ body.as-list .toast { bottom: calc(var(--tabs-h) + 78px + env(safe-area-inset-bo
   .as-stats .hbar .hl small { display: none; }
 }
 .as-photo .as-photo-view img { max-height: 240px; }
+
+/* ---------- Astuces : corrections (liste compacte, alignement, aperçus) ---------- */
+/* Une formule trop large défile dans sa fiche au lieu d'élargir toute la page. */
+#view-astuces, #view-astuce, #view-asrevue, #view-asmode, .as-stats { min-width: 0; }
+.as-list > li, .as-item { min-width: 0; max-width: 100%; }
+.as-item { overflow: hidden; }
+/* contain : la largeur d'une formule ne compte plus dans celle de la page ; elle défile dans son cadre si besoin. */
+.as-trig, .as-refl, .as-live, .as-card .face, .as-fraglist .as-trig {
+  max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: thin; contain: inline-size;
+}
+.as-live mjx-container, .as-card mjx-container, .as-item mjx-container { max-width: none; }
+
+/* Compteur sur une ligne : « N astuces à revoir » et Réviser à droite */
+.as-summary { flex-wrap: nowrap; padding: 10px 14px; gap: 10px; }
+.as-due { margin: 0; flex: 1; min-width: 0; color: var(--muted); }
+.as-due strong { font: 800 1.5rem/1.1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.as-summary .small { flex: none; }
+.as-due-detail { display: none; }
+
+/* Recherche + bouton « Filtres » (repliables sur téléphone) */
+.as-filters { padding: 10px 12px; gap: 8px; }
+.as-searchrow { display: flex; gap: 8px; }
+.as-searchrow input { flex: 1; min-width: 0; }
+.as-filter-btn { flex: none; gap: 6px; padding: 6px 12px; }
+.as-filter-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.as-fcount { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: 600 0.75rem/20px var(--font-mono); text-align: center; }
+.as-filter-more { display: flex; flex-direction: column; gap: 8px; }
+.as-filters.collapsed .as-filter-more { display: none; }
+
+/* Test complet · Avant l'épreuve · Gérer les paquets : une ligne de boutons compacts */
+.as-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.as-actions::-webkit-scrollbar { display: none; }
+.as-actions button { flex: none; white-space: nowrap; }
+.as-paquets h2 { margin: 0; font-size: 1.05rem; }
+#asPqStatus:empty { display: none; }
+.as-newpaquet button { gap: 6px; }
+
+/* Aperçu LaTeX sous chaque champ, seulement quand il contient du texte */
+.as-live {
+  margin-top: -4px; padding: 8px 10px; font-size: 1.02rem; background: var(--paper); color: var(--ink);
+  border-left: 3px solid var(--accent); border-radius: 0 var(--r1, 8px) var(--r1, 8px) 0;
+}
+
+/* Barre de symboles : libellés en HTML (exposants, indices, fraction, vecteur) */
+.symbar sup, .symbar sub { font-size: 0.68em; line-height: 0; }
+.sb-frac { display: inline-flex; flex-direction: column; align-items: center; font-size: 0.72em; line-height: 1; }
+.sb-frac span:first-child { border-bottom: 1px solid currentColor; padding: 0 2px 1px; }
+.sb-lims { display: inline-flex; flex-direction: column; justify-content: space-between; font-size: 0.68em; line-height: 1; margin-left: 1px; height: 1.6em; }
+.sb-lims sup, .sb-lims sub { font-size: 1em; line-height: 1; }
+.sb-vec { position: relative; display: inline-block; padding-top: 0.3em; font-style: italic; }
+.sb-vec::before { content: "→"; position: absolute; top: -0.32em; left: 50%; transform: translateX(-50%); font-size: 0.75em; font-style: normal; }
+
+@media (min-width: 900px) {
+  .as-filter-btn { display: none; }
+  .as-filters.collapsed .as-filter-more { display: flex; }
+  .as-summary { flex-wrap: wrap; padding: 14px 18px; }
+  .as-due-detail { display: block; flex-basis: 100%; margin-top: -4px; }
+}
+.as-actions button { padding: 4px 11px; font-size: 0.86rem; }
+.symbar sup, .symbar sub { vertical-align: baseline; position: relative; }
+.symbar sup { top: -0.5em; }
+.symbar sub { top: 0.3em; }
+@media (max-width: 899px) {
+  .as-pq-row { flex-wrap: nowrap; }
+  .as-pq-name { flex: 1 1 0; }
+  .as-pq-row .small { min-height: 32px; padding: 4px 9px; font-size: 0.82rem; }
+  .as-pq-rename { flex-wrap: wrap; }
+}

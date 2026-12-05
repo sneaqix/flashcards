@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261205234150">
-<link rel="stylesheet" href="css/themes.css?v=20261205234150">
+<link rel="stylesheet" href="css/app.css?v=20261206000722">
+<link rel="stylesheet" href="css/themes.css?v=20261206000722">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -423,28 +423,34 @@
 
   <!-- ============ Astuces (js/astuces.js, réservé aux comptes avec features.astuces) ============ -->
   <section id="view-astuces" class="view" hidden>
-    <div class="summary">
-      <div>
-        <p class="big"><strong id="asDue">0</strong> <span id="asDueLbl">astuce à revoir aujourd'hui</span></p>
-        <p class="sub" id="asDueDetail"></p>
-      </div>
-      <button id="asStart" class="primary" type="button">Réviser</button>
+    <div class="summary as-summary">
+      <p class="as-due"><strong id="asDue">0</strong> <span id="asDueLbl">astuce à revoir</span></p>
+      <button id="asStart" class="primary small" type="button">Réviser</button>
+      <p class="sub as-due-detail" id="asDueDetail"></p>
     </div>
     <p class="status" id="asStatus" role="status"></p>
-    <div class="panel form as-filters">
-      <input id="asSearch" type="search" placeholder="Rechercher une astuce" aria-label="Rechercher une astuce" autocomplete="off">
-      <div class="as-two">
-        <select id="asPaquet" aria-label="Paquet"></select>
-        <select id="asType" aria-label="Type d'erreur"></select>
+    <div id="asFilters" class="panel form as-filters">
+      <div class="as-searchrow">
+        <input id="asSearch" type="search" placeholder="Rechercher une astuce" aria-label="Rechercher une astuce" autocomplete="off">
+        <button id="asFilterToggle" class="ghost as-filter-btn" type="button" aria-expanded="false" aria-controls="asFilterMore" data-gly="1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8Z"/></svg><span>Filtres</span><b id="asFilterCount" class="as-fcount" hidden>0</b>
+        </button>
       </div>
-      <div class="chips"><button id="asFavFilter" type="button" aria-pressed="false">★ Favoris</button></div>
+      <div id="asFilterMore" class="as-filter-more">
+        <div class="as-two">
+          <select id="asPaquet" aria-label="Paquet"></select>
+          <select id="asType" aria-label="Type d'erreur"></select>
+        </div>
+        <div class="chips"><button id="asFavFilter" type="button" aria-pressed="false">★ Favoris</button></div>
+      </div>
     </div>
-    <div class="as-modes">
-      <button id="asTest" class="ghost" type="button"><b>Test complet</b><small>Tout un paquet, notes 🔴 🟠 🟢</small></button>
-      <button id="asEpreuve" class="ghost" type="button"><b>Avant l'épreuve</b><small>Favoris et astuces les plus fragiles</small></button>
+    <div class="chips as-actions" role="group" aria-label="Modes et paquets">
+      <button id="asTest" type="button" title="Toutes les astuces d'un ou plusieurs paquets, notes rouge, orange, vert">Test complet</button>
+      <button id="asEpreuve" type="button" title="Favoris et astuces les plus fragiles">Avant l'épreuve</button>
+      <button id="asPqToggle" type="button" aria-expanded="false" aria-controls="asPaquetsBox">Gérer les paquets</button>
     </div>
-    <details id="asPaquetsBox" class="panel as-paquets">
-      <summary>Gérer les paquets</summary>
+    <div id="asPaquetsBox" class="panel as-paquets" hidden>
+      <h2>Paquets</h2>
       <div id="asPqList" class="as-pq"></div>
       <form id="asNewPaquet" class="as-newpaquet">
         <input id="asNewMat" type="text" list="asMatList" placeholder="Matière (nouvelle ou existante)" aria-label="Matière" autocomplete="off" required>
@@ -453,7 +459,7 @@
       </form>
       <datalist id="asMatList"></datalist>
       <p class="status" id="asPqStatus" role="status"></p>
-    </details>
+    </div>
     <div class="as-countrow">
       <p class="sub" id="asCount"></p>
       <button id="asRefresh" class="ghost small" type="button">Actualiser</button>
@@ -469,6 +475,7 @@
         <label for="asqTrig">Si je vois…</label>
         <div id="asqSymbar"></div>
         <textarea id="asqTrig" rows="3" placeholder="Formules entre $ $, par exemple $\int_0^1 f$"></textarea>
+        <div id="asqTrigPrev" class="as-live" aria-label="Aperçu" hidden></div>
         <label for="asqPaquet">Paquet</label>
         <select id="asqPaquet"></select>
         <p class="sub">Le réflexe pourra être ajouté plus tard : l'astuce reste « à compléter » d'ici là.</p>
@@ -492,10 +499,13 @@
       <div id="asfSymbar"></div>
       <label for="asfTrig">Si je vois…</label>
       <textarea id="asfTrig" rows="3" placeholder="Formules entre $ $, par exemple $\sum u_n$ avec $u_n \sim \frac{1}{n^2}$"></textarea>
+      <div id="asfTrigPrev" class="as-live" aria-label="Aperçu du déclencheur" hidden></div>
       <label for="asfRefl">Je pense à…</label>
       <textarea id="asfRefl" rows="3" placeholder="Le réflexe à avoir"></textarea>
+      <div id="asfReflPrev" class="as-live" aria-label="Aperçu du réflexe" hidden></div>
       <label for="asfEx">Exemple ou piège (facultatif)</label>
       <textarea id="asfEx" rows="3"></textarea>
+      <div id="asfExPrev" class="as-live" aria-label="Aperçu de l'exemple" hidden></div>
       <div class="as-two">
         <div class="field">
           <label for="asfPaquet">Paquet</label>
@@ -517,19 +527,6 @@
         <p class="sub" id="asfPhotoInfo"></p>
       </div>
     </div>
-    <p class="sub preview-label">Aperçu</p>
-    <article class="card as-card">
-      <p class="tag">Si je vois…</p>
-      <div class="face" id="aspTrig"></div>
-      <div class="as-back">
-        <p class="tag">Je pense à…</p>
-        <div class="face" id="aspRefl"></div>
-        <div id="aspExBox" class="as-ex" hidden>
-          <p class="tag">Exemple ou piège</p>
-          <div class="face" id="aspEx"></div>
-        </div>
-      </div>
-    </article>
     <div class="row">
       <button id="asfSave" class="primary" type="button">Enregistrer</button>
       <button id="asfDelete" class="again" type="button">Supprimer</button>
@@ -1320,7 +1317,7 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261205234150"></script>
+<script type="module" src="js/app.js?v=20261206000722"></script>
 <dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
   <h2 id="entReturnTitle">Connexion à ton ENT</h2>
   <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>
