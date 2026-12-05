@@ -1,15 +1,16 @@
 // Onglet Astuces : liste, filtres, gestion des paquets, formulaire avec aperçu et ajout rapide.
 // Réservé aux comptes Supabase dont profiles.features contient astuces = true (state.astucesOn, js/account.js).
 // Données : js/astuces-data.js ; révision : js/astuces-revision.js.
-import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261206000722';
+import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261206005243';
 import {
   ast, loadAstuces, matieres, paquetOf, paquetLabel, createPaquet, renamePaquet, renameMatiere, deletePaquet, deleteMatiere,
   saveAstuce, deleteAstuce, setFavori, setPhoto, isDue, isNew, TYPES_ERREUR, typeInfo,
-} from './astuces-data.js?v=20261206000722';
-import { attachSymbar } from './symbar.js?v=20261206000722';
-import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261206000722';
-import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261206000722';
-import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261206000722';
+} from './astuces-data.js?v=20261206005243';
+import { attachSymbar } from './symbar.js?v=20261206005243';
+import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261206005243';
+import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261206005243';
+import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261206005243';
+import { openChat } from './astuces-chat.js?v=20261206005243';
 
 const PAGE = 50; // astuces affichées à la fois (MathJax met en forme chacune)
 // paquet : '' (tous), 'none' (sans paquet), 'm:<matière>' ou 'p:<id du chapitre>' ; fav : seulement les favoris.
@@ -299,12 +300,15 @@ function readForm() {
 }
 const snapshot = () => JSON.stringify(readForm());
 
-// preset (nouvelle astuce, depuis l'ajout rapide) : { declencheur, paquet_id, focus: id du champ à activer }.
-// Le texte repris compte comme une modification non enregistrée (Retour demande confirmation).
+// preset : valeurs reprises de l'ajout rapide ou d'un brouillon de l'assistant (nouvelle astuce ou modification) :
+//   { declencheur, reflexe, exemple, paquet_id, type_erreur, focus: id du champ à activer,
+//     onSaved(row) : appelé après l'enregistrement, back() : retour ailleurs que la liste (le chat) }.
+// Les valeurs reprises comptent comme des modifications non enregistrées (Retour demande confirmation).
 export function openAstuce(id, preset = {}) {
   const a = id ? ast.items.find((x) => x.id === id) : null;
   // photo : chemin enregistré ; newPhoto : photo choisie (compressée), envoyée à l'enregistrement ; removePhoto : à retirer.
-  edit = { id: a ? a.id : null, busy: false, photo: a ? a.photo : null, newPhoto: null, newPhotoUrl: null, removePhoto: false };
+  edit = { id: a ? a.id : null, busy: false, photo: a ? a.photo : null, newPhoto: null, newPhotoUrl: null, removePhoto: false,
+    onSaved: preset.onSaved || null, back: preset.back || null };
   $('asfTitle').textContent = a ? 'Modifier l\'astuce' : 'Nouvelle astuce';
   fillPaquetSelect($('asfPaquet'), false);
   $('asfTrig').value = a ? a.declencheur : '';
@@ -318,10 +322,11 @@ export function openAstuce(id, preset = {}) {
   $('asfConfirm').hidden = true;
   setStatus('asfStatus', '');
   edit.initial = snapshot();
-  if (!a) {
-    if (preset.declencheur) $('asfTrig').value = preset.declencheur;
-    if (preset.paquet_id !== undefined) $('asfPaquet').value = preset.paquet_id;
-  }
+  if (preset.declencheur) $('asfTrig').value = preset.declencheur;
+  if (preset.reflexe !== undefined) $('asfRefl').value = preset.reflexe || '';
+  if (preset.exemple !== undefined) $('asfEx').value = preset.exemple || '';
+  if (preset.paquet_id !== undefined) $('asfPaquet').value = preset.paquet_id || '';
+  if (preset.type_erreur !== undefined) $('asfType').value = preset.type_erreur || '';
   discardUntil = 0;
   showView('astuce');
   renderPreview();
@@ -429,9 +434,11 @@ async function submitForm() {
       deletePhotoFile(old);
     }
     dropNewPhoto();
+    const { onSaved, back } = edit;
     edit = null;
     toast(isEdit ? 'Astuce modifiée.' : 'Astuce ajoutée.');
-    route();
+    if (onSaved) await Promise.resolve(onSaved(row)).catch((err) => toast(err.message));
+    if (back) back(); else route();
   } catch (e) {
     setStatus('asfStatus', e.message, 'error');
   } finally {
@@ -447,8 +454,9 @@ function leaveForm() {
     return;
   }
   dropNewPhoto();
+  const back = edit && edit.back;
   edit = null;
-  route();
+  if (back) back(); else route();
 }
 
 async function removeAstuce() {
@@ -537,6 +545,7 @@ export function bindAstuces() {
   paintFiltersOpen(filtersOpen());
   $('asFilterToggle').addEventListener('click', toggleFilters);
   $('asPqToggle').addEventListener('click', togglePaquets);
+  $('asChat').addEventListener('click', () => openChat());
   $('asTest').addEventListener('click', () => openModeSetup('test', filters.paquet));
   $('asEpreuve').addEventListener('click', () => openModeSetup('epreuve', filters.paquet));
   // Fiche ouverte depuis le bilan d'un test (js/astuces-revision.js).

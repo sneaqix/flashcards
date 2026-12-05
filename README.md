@@ -54,6 +54,8 @@ js/astuces-revision.js  sessions de révision des astuces (espacée, test comple
 js/astuces-test.js    préparation du test complet et du mode « Avant l'épreuve »
 js/astuces-photo.js   photos des astuces : compression (~200 Ko), envoi, lecture, suppression
 js/astuces-stats.js   section « Astuces » de l'onglet Statistiques
+js/astuces-chat.js    assistant de l'onglet Astuces : conversation, pièces jointes, brouillons à valider
+server/assistant-worker.py  serveur de l'assistant (Claude Code non interactif), consignes dans server/assistant-prompt.md
 js/symbar.js          barre de symboles LaTeX (insère au curseur, garde le clavier du téléphone ouvert)
 vendor/               JSZip, sql.js et fzstd (lecture et écriture des paquets Anki)
 js/agenda.js          onglet Calendrier (stocké dans agenda.json du dépôt privé)
@@ -171,6 +173,42 @@ Activer l'onglet pour un compte (identifiant en minuscules) :
 update public.profiles set features = features || '{"astuces": true}'::jsonb
 where username = lower('identifiant') returning username, features;
 ```
+
+## Assistant de l'onglet Astuces
+
+Bouton « ✨ Assistant » de l'onglet Astuces : on explique une erreur, une méthode ou un piège (barre de symboles et
+aperçu LaTeX, photos compressées à ~200 Ko, PDF de 20 Mo au plus) ; l'assistant pose une question si c'est flou, puis
+propose des **brouillons** : nouvelle astuce, modification d'une astuce existante (avant / après), nouveau paquet.
+Chaque brouillon se valide, se modifie (formulaire complet prérempli) ou s'ignore ; « Tout valider » traite les paquets
+d'abord. **L'assistant ne crée rien** : c'est le site qui enregistre un brouillon validé, avec les règles du compte.
+Un brouillon proche d'une astuce existante porte « Ressemble à : … ». Une seule conversation par compte
+(« Nouvelle conversation » supprime les messages et leurs pièces jointes). Notification web quand la réponse est prête,
+si l'appli n'était pas au premier plan (la réponse vue dans l'appli n'est pas notifiée).
+
+```
+tools/supabase-astuces-chat.sql      table astuce_chat_messages, fonctions asc_*, bucket astuces-chat (après supabase-astuces.sql)
+server/assistant-worker.py           écoute les messages (Realtime), lance claude -p, écrit la réponse
+server/assistant-prompt.md           consignes données à Claude (rôle, format, LaTeX, doublons, périmètre)
+server/flashcards-assistant.service  service systemd
+```
+
+- Limites vérifiées par Supabase : 40 messages par jour et par compte (heure de Paris), 4 000 caractères, 4 pièces
+  jointes par message, un seul message en cours. Réservé aux comptes avec `features.astuces`.
+- Le serveur traite un message à la fois, avec Sonnet par défaut, 3 minutes au plus (8 minutes si un PDF est joint),
+  et un nouvel essai si la réponse de Claude n'est pas un JSON valide. Il donne à Claude les 20 derniers messages,
+  les paquets et les astuces du compte (les 300 plus récentes, plus celles des paquets cités dans la conversation).
+- Le serveur ne fait que lire `astuces` et `astuce_paquets` ; il n'écrit que par `asc_terminer` / `asc_echouer`.
+  `claude` tourne en mode restreint (Read et Write dans un dossier temporaire, sans clé dans son environnement).
+- Chaque jour, les fichiers du bucket envoyés il y a plus de 24 h et cités par aucun message sont supprimés.
+- Configuration, dans `~/.config/flashcards-worker/.env` (chmod 600) :
+
+  ```
+  ASSISTANT_SECRET_KEY=sb_secret_...   clé secrète dédiée (Supabase › Project Settings › API Keys › Secret keys)
+  FC_ASSISTANT_MODEL=sonnet            facultatif
+  FC_ASSISTANT_MAX_ASTUCES=300         facultatif
+  ```
+- Installation : `sudo cp server/flashcards-assistant.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-assistant`.
+  Journal : `journalctl -u flashcards-assistant -f`. Après une mise à jour : `sudo systemctl restart flashcards-assistant`.
 
 ## Classeur
 

@@ -1,6 +1,6 @@
 // Onglet Astuces : photos (bucket privé « astuces-photos », tools/supabase-astuces.sql).
 // Compressées dans le navigateur avant l'envoi (~200 Ko), lues avec le jeton du compte puis gardées en mémoire.
-import { state } from './ui.js?v=20261206000722';
+import { state } from './ui.js?v=20261206005243';
 
 export const PHOTO_BUCKET = 'astuces-photos';
 const TARGET = 200 * 1024;  // taille visée

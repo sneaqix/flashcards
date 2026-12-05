@@ -1380,3 +1380,76 @@ body.astuces-liste .toast { bottom: calc(var(--tabs-h) + 78px + env(safe-area-in
   .as-pq-row .small { min-height: 32px; padding: 4px 9px; font-size: 0.82rem; }
   .as-pq-rename { flex-wrap: wrap; }
 }
+
+/* ---------- Astuces : assistant (js/astuces-chat.js) ---------- */
+/* La vue prend la hauteur visible (calculée en JS, clavier du téléphone compris) : messages qui défilent, saisie en bas. */
+body.asc-open .app { padding-bottom: 0; }
+#view-ascchat { height: var(--asc-h, 70vh); min-width: 0; gap: 8px; }
+.asc-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding: 2px; }
+.asc-loading { margin: 0; }
+.asc-msg { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.asc-user { align-items: flex-end; }
+.asc-bot { align-items: flex-start; }
+.asc-bubble { max-width: 88%; min-width: 0; padding: 10px 12px; border-radius: var(--r3, 12px); background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.asc-user .asc-bubble { background: var(--accent-soft); border-color: transparent; border-bottom-right-radius: 4px; }
+.asc-bot .asc-bubble { border-bottom-left-radius: 4px; }
+.asc-bubble p { margin: 0; }
+.asc-tex { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overflow-wrap: anywhere; padding-bottom: 2px; scrollbar-width: thin; }
+.asc-wait { flex-direction: row; align-items: center; gap: 10px; color: var(--muted); }
+.asc-wait .spinner { flex: none; }
+.asc-err { border-color: var(--again); color: var(--again); align-items: flex-start; }
+.asc-intro { max-width: 100%; }
+.asc-pjs { display: flex; flex-wrap: wrap; gap: 6px; }
+.asc-pj { min-height: 36px; padding: 4px 10px; font-size: 0.85rem; font-weight: 600; background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.asc-pj-img { padding: 0; width: 72px; height: 72px; overflow: hidden; background: var(--paper); }
+.asc-pj-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Brouillons */
+.asc-drafts { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
+.asc-draft { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r2, 10px); }
+.asc-draft.is-valide { border-left-color: var(--good); }
+.asc-draft.is-ignore { border-left-color: var(--line); opacity: 0.65; }
+.asc-draft .tag { margin: 0; font: 500 0.7rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.asc-dhead { margin: 0; font: 600 0.78rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); }
+.asc-dline { margin: 0; }
+.asc-warn { margin: 0; padding: 6px 8px; border-radius: var(--r1, 8px); background: color-mix(in srgb, var(--hard) 14%, var(--card)); color: var(--ink); font-size: 0.9rem; }
+.asc-warn .linklike { text-align: left; }
+.asc-target { color: var(--muted); font-size: 0.92rem; }
+.asc-diff { display: flex; flex-direction: column; gap: 4px; }
+.asc-before, .asc-after { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: var(--r1, 8px); }
+.asc-before { background: color-mix(in srgb, var(--again) 10%, var(--card)); }
+.asc-after { background: color-mix(in srgb, var(--good) 12%, var(--card)); }
+.asc-dl { font: 600 0.68rem var(--font-mono); text-transform: uppercase; color: var(--muted); }
+.asc-reason { margin: 0; font-size: 0.88rem; }
+.asc-dact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.asc-state { font: 600 0.85rem var(--font-body); color: var(--muted); }
+.asc-state.ok { color: var(--good); }
+.asc-all { align-self: flex-start; }
+
+/* Saisie */
+.asc-composer { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r2, 10px); box-shadow: 0 -2px 12px var(--shadow); }
+.asc-composer .symbar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+.asc-composer .symbar button { min-height: 34px; min-width: 40px; }
+.asc-inputrow { display: flex; gap: 8px; align-items: flex-end; }
+#ascInput { flex: 1; min-width: 0; min-height: 44px; max-height: 30vh; resize: none; font: 400 1rem var(--font-body); }
+.asc-tools { display: flex; gap: 6px; flex: none; }
+.asc-ic { width: 44px; height: 44px; min-height: 0; padding: 0; flex: none; }
+.asc-ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#ascSend svg { fill: currentColor; stroke: none; }
+#ascInputPrev { max-height: 22vh; overflow-y: auto; }
+.asc-att { display: flex; flex-wrap: wrap; gap: 6px; }
+.asc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font-size: 0.85rem; }
+.asc-chip small { color: var(--muted); font-family: var(--font-mono); }
+.asc-chip button { min-height: 28px; min-width: 28px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.1rem; }
+#ascStatus:empty { display: none; }
+@media (max-width: 899px) {
+  .asc-composer { padding: 6px; }
+  /* Champ sur toute la largeur, boutons en dessous (photo, PDF, envoyer à droite) : la saisie reste basse. */
+  .asc-inputrow { flex-wrap: wrap; }
+  #ascInput { flex-basis: 100%; }
+  .asc-tools { width: 100%; justify-content: flex-end; }
+  .asc-ic { width: 42px; height: 40px; }
+  /* Pendant la saisie : barre du bas et en-tête masqués, la conversation et le champ restent au-dessus du clavier. */
+  body.asc-typing .tabs, body.asc-typing header.top { display: none; }
+  .asc-bubble { max-width: 94%; }
+}

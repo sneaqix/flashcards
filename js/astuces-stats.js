@@ -1,11 +1,11 @@
 // Statistiques des astuces : section « Astuces » en bas de l'onglet Statistiques (comptes avec l'onglet Astuces).
 // Calculées sur la table astuce_revisions (tous modes) ; rien ici ne touche aux statistiques des cartes.
-import { $, state, escapeHtml, textHtml, typeset, plural } from './ui.js?v=20261206000722';
-import { today, addDays, daysBetween } from './scheduler.js?v=20261206000722';
-import { barChart, legend, shortDate } from './stats.js?v=20261206000722';
+import { $, state, escapeHtml, textHtml, typeset, plural } from './ui.js?v=20261206005243';
+import { today, addDays, daysBetween } from './scheduler.js?v=20261206005243';
+import { barChart, legend, shortDate } from './stats.js?v=20261206005243';
 import {
   ast, loadAstuces, hist, loadHistory, notesByAstuce, fragility, matieres, paquetOf, paquetLabel, isDue, TYPES_ERREUR,
-} from './astuces-data.js?v=20261206000722';
+} from './astuces-data.js?v=20261206005243';
 
 const WINDOW = 90;  // jours pris en compte pour les taux de réussite par type et par paquet, et les plus ratées
 const WEEKS = 12;   // évolution : une barre par semaine

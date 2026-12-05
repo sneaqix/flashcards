@@ -1,27 +1,28 @@
 // Point d'entrée : chargement, navigation entre les onglets et synchronisation automatique.
-import * as S from './store.js?v=20261206000722';
-import { GitHub } from './github.js?v=20261206000722';
-import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261206000722';
-import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261206000722';
-import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261206000722';
-import { renderCartes, bindEditor } from './editor.js?v=20261206000722';
-import { renderCram, bindPractice } from './practice.js?v=20261206000722';
-import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261206000722';
-import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261206000722';
-import { bindViewer } from './viewer.js?v=20261206000722';
-import { bindCarnets } from './carnets.js?v=20261206000722';
-import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261206000722';
-import { renderStats } from './stats.js?v=20261206000722';
-import { renderSettings, bindSettings } from './settings.js?v=20261206000722';
-import { bindEdt } from './edt.js?v=20261206000722';
-import { renderNotes, bindNotes } from './notes.js?v=20261206000722';
-import { renderClasse, bindClasse } from './classe.js?v=20261206000722';
-import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261206000722';
-import { bindTheme } from './theme.js?v=20261206000722';
-import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261206000722';
-import { bindEntLink, handleEntReturn } from './entlink.js?v=20261206000722';
-import { renderAstuces, bindAstuces } from './astuces.js?v=20261206000722';
-import { renderAstucesStats, bindAstucesStats } from './astuces-stats.js?v=20261206000722';
+import * as S from './store.js?v=20261206005243';
+import { GitHub } from './github.js?v=20261206005243';
+import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261206005243';
+import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261206005243';
+import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261206005243';
+import { renderCartes, bindEditor } from './editor.js?v=20261206005243';
+import { renderCram, bindPractice } from './practice.js?v=20261206005243';
+import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261206005243';
+import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261206005243';
+import { bindViewer } from './viewer.js?v=20261206005243';
+import { bindCarnets } from './carnets.js?v=20261206005243';
+import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261206005243';
+import { renderStats } from './stats.js?v=20261206005243';
+import { renderSettings, bindSettings } from './settings.js?v=20261206005243';
+import { bindEdt } from './edt.js?v=20261206005243';
+import { renderNotes, bindNotes } from './notes.js?v=20261206005243';
+import { renderClasse, bindClasse } from './classe.js?v=20261206005243';
+import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261206005243';
+import { bindTheme } from './theme.js?v=20261206005243';
+import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261206005243';
+import { bindEntLink, handleEntReturn } from './entlink.js?v=20261206005243';
+import { renderAstuces, bindAstuces } from './astuces.js?v=20261206005243';
+import { renderAstucesStats, bindAstucesStats } from './astuces-stats.js?v=20261206005243';
+import { bindAstucesChat, openChatFromLink } from './astuces-chat.js?v=20261206005243';
 
 state.views = {
   reviser: renderHome,
@@ -143,7 +144,12 @@ function bindEvents() {
   bindGlyphs();
   bindPhone();
   // #import : clic sur une notification de génération de cartes (voir sw.js et server/notify.mjs).
-  window.addEventListener('hashchange', () => { if (location.hash === '#import') openFromNotification(); else route(); });
+  // #assistant : clic sur la notification « L'assistant a répondu » (server/assistant-worker.py).
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#import') openFromNotification();
+    else if (location.hash === '#assistant') openChatFromLink();
+    else route();
+  });
   document.addEventListener('mathjax-ready', () => {
     document.querySelectorAll('.view:not([hidden])').forEach((v) => typeset(v));
   });
@@ -168,6 +174,7 @@ function bindEvents() {
   bindClasse();
   bindAstuces();
   bindAstucesStats();
+  bindAstucesChat();
 
   // Sauvegarde quand on quitte l'appli, récupération des changements de l'autre appareil au retour.
   document.addEventListener('visibilitychange', () => {
@@ -196,6 +203,7 @@ async function init() {
   // Copie locale du calendrier lue tout de suite ; la version synchronisée arrive ensuite.
   const agendaReady = loadAgenda();
   route();
+  if (location.hash === '#assistant') openChatFromLink();
   const fromNotif = location.hash === '#import';
   restoreImport().then(() => { if (fromNotif) openFromNotification(); }); // relecture ou génération laissée en plan
   if (canSync()) syncNow();

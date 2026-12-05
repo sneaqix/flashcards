@@ -1,0 +1,33 @@
+# Service de l'assistant de l'onglet Astuces (server/assistant-worker.py).
+# Installation : sudo cp server/flashcards-assistant.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#                sudo systemctl enable --now flashcards-assistant
+# Journal :      journalctl -u flashcards-assistant -f
+[Unit]
+Description=Flashcards : assistant de l'onglet Astuces
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=louison
+Group=louison
+WorkingDirectory=/home/louison
+ExecStart=/usr/bin/python3 -u /home/louison/flashcards/server/assistant-worker.py
+Environment=PYTHONUNBUFFERED=1 LANG=fr_FR.UTF-8 PATH=/home/louison/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=always
+RestartSec=15
+TimeoutStopSec=20
+# Protections : le service ne peut ni gagner de droits, ni modifier le système.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

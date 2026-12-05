@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261206000722">
-<link rel="stylesheet" href="css/themes.css?v=20261206000722">
+<link rel="stylesheet" href="css/app.css?v=20261206005243">
+<link rel="stylesheet" href="css/themes.css?v=20261206005243">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -445,6 +445,7 @@
       </div>
     </div>
     <div class="chips as-actions" role="group" aria-label="Modes et paquets">
+      <button id="asChat" type="button" title="Crée ou améliore des astuces en expliquant tes erreurs">✨ Assistant</button>
       <button id="asTest" type="button" title="Toutes les astuces d'un ou plusieurs paquets, notes rouge, orange, vert">Test complet</button>
       <button id="asEpreuve" type="button" title="Favoris et astuces les plus fragiles">Avant l'épreuve</button>
       <button id="asPqToggle" type="button" aria-expanded="false" aria-controls="asPaquetsBox">Gérer les paquets</button>
@@ -587,6 +588,31 @@
         <button id="asrAgain" class="ghost" type="button" hidden>Refaire les rouges et oranges</button>
         <button id="asrDoneBack" class="primary" type="button">Continuer</button>
       </div>
+    </div>
+  </section>
+
+  <!-- Assistant (js/astuces-chat.js) : conversation, brouillons à valider, saisie collée en bas -->
+  <section id="view-ascchat" class="view" hidden>
+    <div class="bar-top">
+      <button id="ascBack" class="ghost" type="button">Retour</button>
+      <span class="mode-label">Assistant</span>
+      <button id="ascReset" class="ghost small" type="button" title="Supprimer les messages et leurs pièces jointes">Nouvelle conversation</button>
+    </div>
+    <div id="ascList" class="asc-list" aria-live="polite"></div>
+    <div id="ascComposer" class="asc-composer">
+      <div id="ascSymbar"></div>
+      <div id="ascAtt" class="asc-att" hidden></div>
+      <div class="asc-inputrow">
+        <label for="ascInput" class="sr-only">Ton message</label>
+        <textarea id="ascInput" rows="2" maxlength="4000" placeholder="Explique ton erreur, ta méthode ou l'astuce à modifier… (formules entre $ $)"></textarea>
+        <div class="asc-tools">
+          <label class="button ghost file asc-ic" title="Joindre une photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="sr-only">Joindre une photo</span><input id="ascPhoto" type="file" accept="image/*"></label>
+          <label class="button ghost file asc-ic" title="Joindre un PDF (20 Mo au plus)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg><span class="sr-only">Joindre un PDF</span><input id="ascPdf" type="file" accept="application/pdf,.pdf"></label>
+          <button id="ascSend" class="primary asc-ic" type="button" aria-label="Envoyer" data-gly="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7Z"/></svg></button>
+        </div>
+      </div>
+      <div id="ascInputPrev" class="as-live" aria-label="Aperçu du message" hidden></div>
+      <p class="status" id="ascStatus" role="status"></p>
     </div>
   </section>
 
@@ -1317,7 +1343,7 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261206000722"></script>
+<script type="module" src="js/app.js?v=20261206005243"></script>
 <dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
   <h2 id="entReturnTitle">Connexion à ton ENT</h2>
   <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>
