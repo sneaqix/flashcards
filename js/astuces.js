@@ -1,15 +1,15 @@
 // Onglet Astuces : liste, filtres, gestion des paquets, formulaire avec aperçu et ajout rapide.
 // Réservé aux comptes Supabase dont profiles.features contient astuces = true (state.astucesOn, js/account.js).
 // Données : js/astuces-data.js ; révision : js/astuces-revision.js.
-import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261205232716';
+import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261205234150';
 import {
   ast, loadAstuces, matieres, paquetOf, paquetLabel, createPaquet, renamePaquet, renameMatiere, deletePaquet, deleteMatiere,
   saveAstuce, deleteAstuce, setFavori, setPhoto, isDue, isNew, TYPES_ERREUR, typeInfo,
-} from './astuces-data.js?v=20261205232716';
-import { attachSymbar } from './symbar.js?v=20261205232716';
-import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261205232716';
-import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261205232716';
-import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261205232716';
+} from './astuces-data.js?v=20261205234150';
+import { attachSymbar } from './symbar.js?v=20261205234150';
+import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261205234150';
+import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261205234150';
+import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261205234150';
 
 const PAGE = 50; // astuces affichées à la fois (MathJax met en forme chacune)
 // paquet : '' (tous), 'none' (sans paquet), 'm:<matière>' ou 'p:<id du chapitre>' ; fav : seulement les favoris.
@@ -267,7 +267,8 @@ function readForm() {
 }
 const snapshot = () => JSON.stringify(readForm());
 
-// preset : { focus: id du champ à activer } pour « Ajouter et compléter ».
+// preset (nouvelle astuce, depuis l'ajout rapide) : { declencheur, paquet_id, focus: id du champ à activer }.
+// Le texte repris compte comme une modification non enregistrée (Retour demande confirmation).
 export function openAstuce(id, preset = {}) {
   const a = id ? ast.items.find((x) => x.id === id) : null;
   // photo : chemin enregistré ; newPhoto : photo choisie (compressée), envoyée à l'enregistrement ; removePhoto : à retirer.
@@ -285,6 +286,10 @@ export function openAstuce(id, preset = {}) {
   $('asfConfirm').hidden = true;
   setStatus('asfStatus', '');
   edit.initial = snapshot();
+  if (!a) {
+    if (preset.declencheur) $('asfTrig').value = preset.declencheur;
+    if (preset.paquet_id !== undefined) $('asfPaquet').value = preset.paquet_id;
+  }
   discardUntil = 0;
   showView('astuce');
   renderPreview();
@@ -440,8 +445,16 @@ function closeQuick() {
   const dlg = $('asQuick');
   if (dlg.close) dlg.close(); else dlg.removeAttribute('open');
 }
+// Formulaire complet sans rien enregistrer : on peut remplir tous les champs, dans l'ordre qu'on veut.
+// Ce qui a été tapé dans l'ajout rapide (déclencheur, paquet) est repris.
+function openFullForm() {
+  const declencheur = $('asqTrig').value;
+  const paquet_id = $('asqPaquet').value;
+  closeQuick();
+  openAstuce(null, { declencheur, paquet_id, focus: declencheur.trim() ? 'asfRefl' : 'asfTrig' });
+}
 let quickBusy = false;
-async function quickAdd(complete) {
+async function quickAdd() {
   if (quickBusy) return;
   quickBusy = true;
   ['asqAdd', 'asqMore'].forEach((id) => { $(id).disabled = true; });
@@ -449,8 +462,8 @@ async function quickAdd(complete) {
   try {
     const row = await saveAstuce(null, { declencheur: $('asqTrig').value, paquet_id: $('asqPaquet').value });
     closeQuick();
-    if (complete) openAstuce(row.id, { focus: 'asfRefl' });
-    else { toast('Astuce ajoutée, à compléter plus tard.'); renderAstuces(); }
+    toast(row.a_completer ? 'Astuce ajoutée, à compléter plus tard.' : 'Astuce ajoutée.');
+    renderAstuces();
   } catch (e) {
     setStatus('asqStatus', e.message, 'error');
   } finally {
@@ -513,10 +526,10 @@ export function bindAstuces() {
   attachSymbar($('asqSymbar'), [$('asqTrig')]);
   $('asQuickAdd').addEventListener('click', openQuick);
   $('asqCancel').addEventListener('click', closeQuick);
-  $('asqAdd').addEventListener('click', () => quickAdd(false));
-  $('asqMore').addEventListener('click', () => quickAdd(true));
+  $('asqAdd').addEventListener('click', quickAdd);
+  $('asqMore').addEventListener('click', openFullForm);
   $('asqTrig').addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); quickAdd(false); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); quickAdd(); }
   });
 
   bindAstucesReview();
