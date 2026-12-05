@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261205225136">
-<link rel="stylesheet" href="css/themes.css?v=20261205225136">
+<link rel="stylesheet" href="css/app.css?v=20261205231533">
+<link rel="stylesheet" href="css/themes.css?v=20261205231533">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -437,6 +437,11 @@
         <select id="asPaquet" aria-label="Paquet"></select>
         <select id="asType" aria-label="Type d'erreur"></select>
       </div>
+      <div class="chips"><button id="asFavFilter" type="button" aria-pressed="false">★ Favoris</button></div>
+    </div>
+    <div class="as-modes">
+      <button id="asTest" class="ghost" type="button"><b>Test complet</b><small>Tout un paquet, notes 🔴 🟠 🟢</small></button>
+      <button id="asEpreuve" class="ghost" type="button"><b>Avant l'épreuve</b><small>Favoris et astuces les plus fragiles</small></button>
     </div>
     <details id="asPaquetsBox" class="panel as-paquets">
       <summary>Gérer les paquets</summary>
@@ -501,6 +506,7 @@
           <select id="asfType"></select>
         </div>
       </div>
+      <label class="check"><input type="checkbox" id="asfFav"> ★ Favori</label>
     </div>
     <p class="sub preview-label">Aperçu</p>
     <article class="card as-card">
@@ -538,7 +544,10 @@
     <div id="asrMain" class="as-rev">
       <div class="progress"><div id="asrProgress"></div></div>
       <article class="card as-card" id="asrCard">
-        <p class="tag" id="asrTag"></p>
+        <div class="as-cardhead">
+          <p class="tag" id="asrTag"></p>
+          <button id="asrFav" class="as-star" type="button" aria-pressed="false" aria-label="Ajouter aux favoris">☆</button>
+        </div>
         <p class="tag as-side">Si je vois…</p>
         <div class="face" id="asrTrig"></div>
         <div id="asrBack" class="as-back" hidden>
@@ -553,19 +562,61 @@
       <div class="actions">
         <button id="asrShow" class="primary" type="button">Voir</button>
         <div id="asrGrade" class="grade as-grade" hidden>
-          <button class="g g1" type="button" data-g="1">🔴 Raté<small></small></button>
-          <button class="g g2" type="button" data-g="2">🟠 Hésité<small></small></button>
-          <button class="g g3" type="button" data-g="3">🟢 Instantané<small></small></button>
+          <button class="g g1" type="button" data-g="1"><span class="as-gl">🔴 Raté</span><small></small></button>
+          <button class="g g2" type="button" data-g="2"><span class="as-gl">🟠 Hésité</span><small></small></button>
+          <button class="g g3" type="button" data-g="3"><span class="as-gl">🟢 Instantané</span><small></small></button>
         </div>
         <p class="status" id="asrStatus" role="status"></p>
-        <p class="keys">Espace : voir, puis Instantané · 1 à 3 : noter · Échap : quitter</p>
+        <p class="keys" id="asrKeys">Espace : voir, puis Instantané · 1 à 3 : noter · F : favori · Échap : quitter</p>
       </div>
     </div>
     <div id="asrDone" class="panel" hidden>
-      <h2>Révision terminée</h2>
-      <p id="asrDoneText"></p>
-      <div class="row"><button id="asrDoneBack" class="primary" type="button">Continuer</button></div>
+      <h2 id="asrDoneTitle">Révision terminée</h2>
+      <p id="asrDoneText" class="as-score"></p>
+      <ul id="asrDoneList" class="as-list"></ul>
+      <div class="row">
+        <button id="asrAgain" class="ghost" type="button" hidden>Refaire les rouges et oranges</button>
+        <button id="asrDoneBack" class="primary" type="button">Continuer</button>
+      </div>
     </div>
+  </section>
+
+  <section id="view-asmode" class="view" hidden>
+    <div class="bar-top">
+      <button id="asmBack" class="ghost" type="button">Retour</button>
+      <span class="mode-label" id="asmTitle">Test complet</span>
+      <span></span>
+    </div>
+    <p class="sub" id="asmIntro"></p>
+    <div class="panel form">
+      <h2>Paquets</h2>
+      <div id="asmPaquets" class="checklist as-checklist"></div>
+    </div>
+    <div class="panel form" id="asmTestOpts">
+      <label class="check"><input type="checkbox" id="asmFavOnly"> Seulement les favoris</label>
+      <span class="label">Types d'erreur <small class="sub">(aucun choisi : tous)</small></span>
+      <div id="asmTypes" class="chips" role="group" aria-label="Types d'erreur"></div>
+      <span class="label">Nombre d'astuces</span>
+      <div id="asmCount" class="seg" role="group" aria-label="Nombre d'astuces">
+        <button type="button" data-n="10">10</button>
+        <button type="button" data-n="20">20</button>
+        <button type="button" data-n="0">Toutes</button>
+      </div>
+    </div>
+    <div class="panel form" id="asmEpOpts" hidden>
+      <span class="label">Astuces fragiles en plus des favoris</span>
+      <div id="asmFrag" class="seg" role="group" aria-label="Astuces fragiles en plus des favoris">
+        <button type="button" data-n="10">10</button>
+        <button type="button" data-n="15">15</button>
+        <button type="button" data-n="30">30</button>
+      </div>
+    </div>
+    <div class="panel">
+      <p id="asmSummary" class="as-score"></p>
+      <ul id="asmFragList" class="as-fraglist"></ul>
+    </div>
+    <p class="status" id="asmStatus" role="status"></p>
+    <button id="asmStart" class="primary" type="button">Commencer</button>
   </section>
 
   <!-- ============ Classeur ============ -->
@@ -1253,7 +1304,7 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261205225136"></script>
+<script type="module" src="js/app.js?v=20261205231533"></script>
 <dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
   <h2 id="entReturnTitle">Connexion à ton ENT</h2>
   <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>

@@ -1256,3 +1256,33 @@ body.as-list .toast { bottom: calc(var(--tabs-h) + 78px + env(safe-area-inset-bo
   #view-asrevue .g2 { background: color-mix(in srgb, var(--hard) 18%, var(--card)); color: var(--hard); }
   #view-asrevue .g3 { background: color-mix(in srgb, var(--good) 18%, var(--card)); color: var(--good); }
 }
+
+/* ---------- Astuces V2 : favoris, test complet, avant l'épreuve ---------- */
+#asmStatus:empty { display: none; }
+.as-li { position: relative; }
+.as-li .as-item { padding-right: 52px; }
+.as-star {
+  min-height: 0; min-width: 0; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); font: 400 1.35rem/1 var(--font-body);
+}
+.as-star.on { color: var(--hard); }
+.as-star:hover { background: var(--accent-soft); }
+.as-li .as-star { position: absolute; top: 6px; right: 6px; }
+.as-cardhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: -6px; }
+.as-cardhead .tag { padding-top: 10px; }
+#asFavFilter.on { background: var(--hard); border-color: var(--hard); color: var(--card); }
+
+.as-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.as-modes button { flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 12px 14px; background: var(--card); }
+.as-modes b { font: 600 1rem var(--font-display); }
+.as-modes small { font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+@media (max-width: 420px) { .as-modes { grid-template-columns: 1fr; } }
+
+.as-checklist .checkgroup { padding: 10px 14px; }
+.as-checklist small { color: var(--muted); }
+.as-score { margin: 0; font: 600 1.05rem var(--font-display); }
+.as-fraglist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.as-fraglist:empty { display: none; }
+.as-fraglist li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r1, 8px); background: var(--paper); }
+#asrDoneList:empty { display: none; }
+#asrDoneList .as-item { padding: 10px 12px; }

@@ -1,8 +1,8 @@
 // Onglet Astuces : accès aux tables Supabase (tools/supabase-astuces.sql), copie en mémoire et planification.
 // Complètement séparé des cartes : rien dans progress.json, ni dans la révision du jour. La planification
 // reprend l'algorithme des cartes (schedule() de js/scheduler.js) avec les mêmes réglages.
-import { state } from './ui.js?v=20261205225136';
-import { schedule, previewAll, formatDelay, today } from './scheduler.js?v=20261205225136';
+import { state } from './ui.js?v=20261205231533';
+import { schedule, previewAll, formatDelay, today, retrievability, daysBetween } from './scheduler.js?v=20261205231533';
 
 // Types d'erreur : code enregistré, sigle affiché (avec accents), nom.
 export const TYPES_ERREUR = [
@@ -126,7 +126,7 @@ function replaceItem(row) {
   return row;
 }
 
-// f : { declencheur, reflexe, exemple, paquet_id, type_erreur }. L'astuce reste « à compléter » tant que le réflexe est vide.
+// f : { declencheur, reflexe, exemple, paquet_id, type_erreur, favori? }. L'astuce reste « à compléter » tant que le réflexe est vide.
 export async function saveAstuce(id, f) {
   const declencheur = (f.declencheur || '').trim();
   if (!declencheur) throw new Error('Le déclencheur (« Si je vois… ») est obligatoire.');
@@ -139,6 +139,7 @@ export async function saveAstuce(id, f) {
     type_erreur: f.type_erreur || null,
     a_completer: !reflexe,
   };
+  if (f.favori !== undefined) body.favori = !!f.favori;
   const rows = id
     ? await state.gh.rest('PATCH', 'astuces?id=eq.' + enc(id), body)
     : await state.gh.rest('POST', 'astuces', body);
@@ -149,6 +150,13 @@ export async function saveAstuce(id, f) {
 export async function deleteAstuce(id) {
   await state.gh.rest('DELETE', 'astuces?id=eq.' + enc(id));
   ast.items = ast.items.filter((a) => a.id !== id);
+  hist.rows = hist.rows.filter((r) => r.astuce_id !== id);
+}
+
+export async function setFavori(a, on) {
+  const rows = await state.gh.rest('PATCH', 'astuces?id=eq.' + enc(a.id), { favori: !!on });
+  if (!rows || !rows[0]) throw new Error('Astuce introuvable : elle a peut-être été supprimée ailleurs.');
+  return replaceItem(rows[0]);
 }
 
 // ---------- Révision espacée ----------
@@ -191,17 +199,76 @@ export async function recordGrade(a, g, ms = 0, now = Date.now()) {
   const row = replaceItem(rows[0]);
   let logged = true;
   try {
-    await state.gh.rest('POST', 'astuce_revisions', {
-      astuce_id: a.id,
-      jour: today(now),
-      mode: 'srs',
-      note: g,
-      ivl: learning ? 0 : st.ivl,
-      temps_ms: Math.round(Math.min(Math.max(0, ms), 60000)), // au-delà d'une minute, on considère une pause
-    });
+    await insertRevision(a, 'srs', g, ms, now, learning ? 0 : st.ivl);
   } catch (e) {
     console.warn('Historique de révision non enregistré', e);
     logged = false;
   }
   return { row, logged };
+}
+
+async function insertRevision(a, mode, note, ms, now, ivl = null) {
+  const rows = await state.gh.rest('POST', 'astuce_revisions', {
+    astuce_id: a.id,
+    jour: today(now),
+    mode,
+    note,
+    ivl,
+    temps_ms: Math.round(Math.min(Math.max(0, ms), 60000)), // au-delà d'une minute, on considère une pause
+  });
+  if (hist.loaded && rows && rows[0]) hist.rows.unshift(rows[0]);
+}
+
+// ---------- Test complet et « Avant l'épreuve » ----------
+// Une réponse (1 Faux, 2 Hésitant, 3 Su) n'écrit qu'une ligne d'historique : la planification ne change pas.
+export async function logResult(a, mode, note, ms = 0, now = Date.now()) {
+  await insertRevision(a, mode, note, ms, now);
+}
+
+// Historique récent (tous modes), lu seulement pour calculer la fragilité. rows : du plus récent au plus ancien.
+export const hist = { loaded: false, loading: null, rows: [] };
+export function loadHistory(days = 180) {
+  if (hist.loading) return hist.loading;
+  if (hist.loaded) return Promise.resolve();
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+  hist.loading = getAll('astuce_revisions?select=astuce_id,note,mode,at&at=gte.' + enc(since) + '&order=at.desc')
+    .then((rows) => { hist.rows = rows; hist.loaded = true; })
+    .finally(() => { hist.loading = null; });
+  return hist.loading;
+}
+// Notes de chaque astuce, de la plus récente à la plus ancienne : Map id -> [note, …].
+export function notesByAstuce() {
+  const map = new Map();
+  hist.rows.forEach((r) => {
+    if (!map.has(r.astuce_id)) map.set(r.astuce_id, []);
+    map.get(r.astuce_id).push(r.note);
+  });
+  return map;
+}
+
+// Fragilité de 0 (solide) à 1 (fragile) et sa raison principale, pour « Avant l'épreuve » :
+//   0,5 × (1 − R)  R : probabilité de s'en souvenir aujourd'hui (FSRS) ; 0,4 si jamais révisée, 0,5 en apprentissage ;
+//   0,3 × les 3 dernières notes, tous modes (1 → 1, 2 → 0,5, 3 → 0) ;
+//   0,1 × les oublis (plafonnés à 5) ;
+//   0,1 × la difficulté FSRS (1 à 10 ramenée entre 0 et 1).
+export function fragility(a, notes = [], now = Date.now()) {
+  const st = srsOf(a);
+  const day = today(now);
+  let R, srsReason;
+  if (!st) { R = 0.4; srsReason = 'jamais révisée'; } else if (st.state !== 'review') { R = 0.5; srsReason = 'en cours d\'apprentissage'; } else {
+    R = retrievability(Math.max(0, daysBetween(st.lastDay || day, day)), st.S || 1);
+    srsReason = 'souvenir estimé à ' + Math.round(R * 100) + ' %';
+  }
+  const recent = notes.slice(0, 3);
+  const bad = recent.length ? recent.reduce((s, n) => s + (3 - n) / 2, 0) / recent.length : 0;
+  const l = (st && st.l) || 0;
+  const parts = [
+    [0.5 * (1 - R), srsReason],
+    [0.3 * bad, notes[0] === 1 ? 'ratée la dernière fois' : 'hésitations récentes'],
+    [0.1 * Math.min(l, 5) / 5, 'oubliée ' + l + ' fois'],
+    [0.1 * (st && st.D ? (st.D - 1) / 9 : 0), 'jugée difficile'],
+  ];
+  const score = parts.reduce((s, p) => s + p[0], 0);
+  const main = parts.reduce((m, p) => (p[0] > m[0] ? p : m), parts[0]);
+  return { score, reason: score < 0.1 ? 'plutôt solide' : main[1] };
 }

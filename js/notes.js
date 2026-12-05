@@ -1,8 +1,8 @@
 // Page Notes : notes de Mon Bureau Numérique lues par l'API de Skolengo (server/skolengo-sync.mjs)
 // (edt/notes.json et edt/notes-history.json).
-import { $, state, escapeHtml, canSync } from './ui.js?v=20261205225136';
-import { showEntSync, requestEntSync } from './entsync.js?v=20261205225136';
-import { matColor } from './agenda.js?v=20261205225136';
+import { $, state, escapeHtml, canSync } from './ui.js?v=20261205231533';
+import { showEntSync, requestEntSync } from './entsync.js?v=20261205231533';
+import { matColor } from './agenda.js?v=20261205231533';
 
 const LS = 'fc.notes';
 let data = readLocal();

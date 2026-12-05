@@ -1,17 +1,18 @@
 // Onglet Astuces : liste, filtres, gestion des paquets, formulaire avec aperçu et ajout rapide.
 // Réservé aux comptes Supabase dont profiles.features contient astuces = true (state.astucesOn, js/account.js).
 // Données : js/astuces-data.js ; révision : js/astuces-revision.js.
-import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261205225136';
+import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261205231533';
 import {
   ast, loadAstuces, matieres, paquetOf, paquetLabel, createPaquet, renamePaquet, renameMatiere, deletePaquet, deleteMatiere,
-  saveAstuce, deleteAstuce, isDue, isNew, TYPES_ERREUR, typeInfo,
-} from './astuces-data.js?v=20261205225136';
-import { attachSymbar } from './symbar.js?v=20261205225136';
-import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261205225136';
+  saveAstuce, deleteAstuce, setFavori, isDue, isNew, TYPES_ERREUR, typeInfo,
+} from './astuces-data.js?v=20261205231533';
+import { attachSymbar } from './symbar.js?v=20261205231533';
+import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261205231533';
+import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261205231533';
 
 const PAGE = 50; // astuces affichées à la fois (MathJax met en forme chacune)
-// paquet : '' (tous), 'none' (sans paquet), 'm:<matière>' ou 'p:<id du chapitre>'.
-const filters = { paquet: '', type: '', text: '' };
+// paquet : '' (tous), 'none' (sans paquet), 'm:<matière>' ou 'p:<id du chapitre>' ; fav : seulement les favoris.
+const filters = { paquet: '', type: '', text: '', fav: false };
 let shown = PAGE;
 let pqEdit = null;  // ligne de la gestion des paquets en cours de modification : { kind: 'mat' | 'pq', key, mode: 'rename' | 'delete' }
 let pqBusy = false;
@@ -47,6 +48,7 @@ function filterLabel(f = filters.paquet) {
 function filtered() {
   const term = norm(filters.text.trim());
   return ast.items.filter((a) => inPaquet(a)
+    && (!filters.fav || a.favori)
     && (!filters.type || a.type_erreur === filters.type)
     && (!term || norm([a.declencheur, a.reflexe, a.exemple].join(' ')).includes(term)));
 }
@@ -86,6 +88,7 @@ export function renderAstuces() {
   fillPaquetSelect($('asPaquet'), true);
   $('asPaquet').value = filters.paquet;
   $('asType').value = filters.type;
+  paintFavFilter();
   renderSummary();
   renderList();
   renderPaquets();
@@ -111,12 +114,35 @@ function itemHtml(a) {
   const badges = (a.a_completer ? '<span class="badge as-b-todo">À compléter</span>' : '') +
     (t ? '<span class="badge as-b-type" title="' + escapeHtml(t.nom) + '">' + escapeHtml(t.sigle) + '</span>' : '') +
     (isDue(a) && !isNew(a) ? '<span class="badge as-b-due">À revoir</span>' : '');
-  return '<li><button type="button" class="as-item" data-id="' + escapeHtml(a.id) + '">' +
+  return '<li class="as-li"><button type="button" class="as-item" data-id="' + escapeHtml(a.id) + '">' +
     '<span class="as-where">' + escapeHtml(paquetLabel(paquetOf(a))) + '</span>' +
     '<span class="as-trig">' + textHtml(a.declencheur) + '</span>' +
     (a.reflexe ? '<span class="as-refl">' + textHtml(a.reflexe) + '</span>' : '') +
     (badges ? '<span class="as-badges">' + badges + '</span>' : '') +
-    '</button></li>';
+    '</button>' + starHtml(a) + '</li>';
+}
+// Étoile des favoris : bouton à part, à côté de la fiche.
+function starHtml(a) {
+  return '<button type="button" class="as-star' + (a.favori ? ' on' : '') + '" data-fav="' + escapeHtml(a.id) + '" aria-pressed="' + !!a.favori + '"' +
+    ' aria-label="' + (a.favori ? 'Retirer des favoris' : 'Ajouter aux favoris') + '">' + (a.favori ? '★' : '☆') + '</button>';
+}
+function paintFavFilter() {
+  const b = $('asFavFilter');
+  b.classList.toggle('on', filters.fav);
+  b.setAttribute('aria-pressed', String(filters.fav));
+}
+async function toggleStar(btn) {
+  const a = ast.items.find((x) => x.id === btn.dataset.fav);
+  if (!a || btn.disabled) return;
+  const on = !a.favori;
+  btn.disabled = true;
+  btn.outerHTML = starHtml({ ...a, favori: on }); // affiché tout de suite
+  try {
+    await setFavori(a, on);
+  } catch (e) {
+    toast('Favori non enregistré : ' + e.message);
+  }
+  renderList();
 }
 
 function renderList() {
@@ -234,6 +260,7 @@ function readForm() {
     exemple: $('asfEx').value,
     paquet_id: $('asfPaquet').value,
     type_erreur: $('asfType').value,
+    favori: $('asfFav').checked,
   };
 }
 const snapshot = () => JSON.stringify(readForm());
@@ -250,6 +277,7 @@ export function openAstuce(id, preset = {}) {
   // Nouvelle astuce : rangée dans le chapitre filtré.
   $('asfPaquet').value = a ? a.paquet_id || '' : (filters.paquet.startsWith('p:') ? filters.paquet.slice(2) : '');
   $('asfType').value = a ? a.type_erreur || '' : '';
+  $('asfFav').checked = !!(a && a.favori);
   $('asfDelete').hidden = !a;
   $('asfConfirm').hidden = true;
   setStatus('asfStatus', '');
@@ -372,9 +400,16 @@ export function bindAstuces() {
   });
   $('asMore').addEventListener('click', () => { shown += PAGE; renderList(); });
   $('asList').addEventListener('click', (e) => {
+    const star = e.target.closest('[data-fav]');
+    if (star) { toggleStar(star); return; }
     const b = e.target.closest('.as-item');
     if (b) openAstuce(b.dataset.id);
   });
+  $('asFavFilter').addEventListener('click', () => { filters.fav = !filters.fav; shown = PAGE; paintFavFilter(); renderList(); });
+  $('asTest').addEventListener('click', () => openModeSetup('test', filters.paquet));
+  $('asEpreuve').addEventListener('click', () => openModeSetup('epreuve', filters.paquet));
+  // Fiche ouverte depuis le bilan d'un test (js/astuces-revision.js).
+  document.addEventListener('astuce-open', (e) => openAstuce(e.detail));
   $('asRefresh').addEventListener('click', () => {
     setStatus('asStatus', 'Actualisation…');
     loadAstuces(true)
@@ -409,4 +444,5 @@ export function bindAstuces() {
   });
 
   bindAstucesReview();
+  bindAstucesTest();
 }

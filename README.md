@@ -50,7 +50,8 @@ js/carnets.js         carnets de citations et de résumés (carnets/*.json du d�
 js/anki.js            import et export de paquets Anki (.apkg)
 js/astuces.js         onglet Astuces : liste, filtres, paquets, formulaire, ajout rapide
 js/astuces-data.js    accès aux tables des astuces (Supabase) et planification
-js/astuces-revision.js  révision espacée des astuces
+js/astuces-revision.js  sessions de révision des astuces (espacée, test complet, avant l'épreuve) et bilan
+js/astuces-test.js    préparation du test complet et du mode « Avant l'épreuve »
 js/symbar.js          barre de symboles LaTeX (insère au curseur, garde le clavier du téléphone ouvert)
 vendor/               JSZip, sql.js et fzstd (lecture et écriture des paquets Anki)
 js/agenda.js          onglet Calendrier (stocké dans agenda.json du dépôt privé)
@@ -139,6 +140,15 @@ sur ordinateur, il s'ajoute à la barre latérale. Pour les autres comptes et l'
 - **Révision espacée** avec le même algorithme et les mêmes réglages que les cartes (`schedule()` de
   `js/scheduler.js`), trois boutons : Raté (note 1), Hésité (2), Instantané (3). Pas de limite de nouvelles astuces.
   Une astuce en apprentissage peut revenir jusqu'à 20 minutes avant l'heure prévue.
+- **Favoris** : étoile sur chaque astuce (liste, fiche, carte en révision, touche F), filtre « ★ Favoris ».
+- **Test complet** : toutes les astuces des paquets cochés (dues ou non), éventuellement seulement les favoris ou
+  certains types d'erreur, 10, 20 ou toutes, dans un ordre aléatoire ; boutons Faux / Hésitant / Su, puis bilan
+  avec les rouges et les oranges et « Refaire les rouges et oranges ».
+- **Avant l'épreuve** : les favoris des paquets cochés, plus les 10, 15 ou 30 astuces les plus fragiles. La fragilité
+  (de 0 à 1, `fragility()` de `js/astuces-data.js`) combine la probabilité de s'en souvenir aujourd'hui (FSRS, 50 %),
+  les trois dernières notes de l'historique, tous modes (30 %), les oublis (10 %) et la difficulté FSRS (10 %).
+- Le test complet et « Avant l'épreuve » **ne changent pas la planification** : seules les réponses sont gardées
+  dans `astuce_revisions` (mode `test` ou `epreuve`).
 - **Complètement séparée de la révision des cartes** : rien dans `progress.json`, la révision du jour, la série,
   les statistiques, les rappels ni la page Camarades.
 

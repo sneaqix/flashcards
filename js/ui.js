@@ -1,5 +1,5 @@
 // État partagé de l'appli et petits outils d'affichage.
-import * as S from './store.js?v=20261205225136';
+import * as S from './store.js?v=20261205231533';
 
 export const $ = (id) => document.getElementById(id);
 export const TABS = ['reviser', 'bachotage', 'astuces', 'cartes', 'classeur', 'calendrier', 'stats', 'notes', 'classe', 'parametres'];
@@ -149,7 +149,7 @@ export function showView(name) {
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'view-' + name; });
   const fromViewer = state.editReturn === 'classeur';
   const tab = name === 'carte' ? (state.editReturn === 'session' ? null : fromViewer ? 'classeur' : 'cartes')
-    : name === 'assoc' ? 'bachotage' : name === 'astuce' || name === 'asrevue' ? 'astuces' : name === 'import' ? 'cartes' : name === 'lecteur' || name === 'docform' || name === 'carnet' || name === 'entree' ? 'classeur' : name === 'tache' || name === 'edt' ? 'calendrier' : name === 'stats' ? (matchMedia('(min-width: 900px)').matches ? 'stats' : 'parametres') : name;
+    : name === 'assoc' ? 'bachotage' : name === 'astuce' || name === 'asrevue' || name === 'asmode' ? 'astuces' : name === 'import' ? 'cartes' : name === 'lecteur' || name === 'docform' || name === 'carnet' || name === 'entree' ? 'classeur' : name === 'tache' || name === 'edt' ? 'calendrier' : name === 'stats' ? (matchMedia('(min-width: 900px)').matches ? 'stats' : 'parametres') : name;
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   // Téléphone : « Plus » regroupe Cartes, Statistiques et Réglages (et Bachotage quand Astuces prend sa place
   // dans la barre du bas) ; l'en-tête affiche le nom de l'onglet.
@@ -186,7 +186,7 @@ export function goTab(tab) {
 }
 // Rafraîchit la vue affichée après une synchronisation, sauf si l'utilisateur est en train de réviser ou d'écrire.
 export function refreshIfIdle() {
-  if (state.session || state.assoc || ['carte', 'done', 'import', 'lecteur', 'docform', 'tache', 'carnet', 'entree', 'astuce', 'asrevue'].some((v) => !$('view-' + v).hidden)) return;
+  if (state.session || state.assoc || ['carte', 'done', 'import', 'lecteur', 'docform', 'tache', 'carnet', 'entree', 'astuce', 'asrevue', 'asmode'].some((v) => !$('view-' + v).hidden)) return;
   if (document.activeElement && document.activeElement.matches('input, textarea, select')) return;
   route();
 }
