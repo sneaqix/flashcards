@@ -1,7 +1,7 @@
 // Comptes et données sur Supabase (sans bibliothèque : appels directs à son API).
 // SupaStore imite l'objet GitHub (getFile, putFile, getBinary, deleteFile) : le reste de l'appli
 // lit et écrit ses « fichiers » JSON de la même façon, mais dans la table docs du compte connecté.
-import { GitHubError } from './github.js?v=20261205231533';
+import { GitHubError } from './github.js?v=20261205232716';
 
 export const SUPABASE_URL = 'https://nqrnqpoklbcfncyxagcz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_filQAlr3dYL3jmKZ3UlrGQ_H2FdZGUF';
@@ -143,6 +143,21 @@ export class SupaStore {
     return call(method, '/rest/v1/' + path, {
       token: await this.token(), body, headers: method === 'GET' || method === 'DELETE' ? {} : { Prefer: 'return=representation' },
     });
+  }
+
+  // Fichier d'un bucket (Storage), par exemple putObject('astuces-photos', uid + '/x.jpg', blob).
+  // path est relatif au bucket et commence par le dossier du compte (règles « chacun dans son dossier »).
+  async putObject(bucket, path, blob) {
+    await call('POST', '/storage/v1/object/' + bucket + '/' + enc(path), {
+      token: await this.token(), body: blob, headers: { 'x-upsert': 'true', 'Content-Type': blob.type || 'application/octet-stream' },
+    });
+  }
+  async getObject(bucket, path) {
+    const res = await call('GET', '/storage/v1/object/authenticated/' + bucket + '/' + enc(path), { token: await this.token(), raw: true });
+    return res.blob();
+  }
+  async deleteObject(bucket, path) {
+    await call('DELETE', '/storage/v1/object/' + bucket + '/' + enc(path), { token: await this.token() });
   }
 
   async profile() {

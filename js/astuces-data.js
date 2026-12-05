@@ -1,8 +1,8 @@
 // Onglet Astuces : accès aux tables Supabase (tools/supabase-astuces.sql), copie en mémoire et planification.
 // Complètement séparé des cartes : rien dans progress.json, ni dans la révision du jour. La planification
 // reprend l'algorithme des cartes (schedule() de js/scheduler.js) avec les mêmes réglages.
-import { state } from './ui.js?v=20261205231533';
-import { schedule, previewAll, formatDelay, today, retrievability, daysBetween } from './scheduler.js?v=20261205231533';
+import { state } from './ui.js?v=20261205232716';
+import { schedule, previewAll, formatDelay, today, retrievability, daysBetween } from './scheduler.js?v=20261205232716';
 
 // Types d'erreur : code enregistré, sigle affiché (avec accents), nom.
 export const TYPES_ERREUR = [
@@ -153,6 +153,13 @@ export async function deleteAstuce(id) {
   hist.rows = hist.rows.filter((r) => r.astuce_id !== id);
 }
 
+// path : chemin de la photo dans le bucket, ou null pour la retirer (le fichier est géré par js/astuces-photo.js).
+export async function setPhoto(a, path) {
+  const rows = await state.gh.rest('PATCH', 'astuces?id=eq.' + enc(a.id), { photo: path || null });
+  if (!rows || !rows[0]) throw new Error('Astuce introuvable : elle a peut-être été supprimée ailleurs.');
+  return replaceItem(rows[0]);
+}
+
 export async function setFavori(a, on) {
   const rows = await state.gh.rest('PATCH', 'astuces?id=eq.' + enc(a.id), { favori: !!on });
   if (!rows || !rows[0]) throw new Error('Astuce introuvable : elle a peut-être été supprimée ailleurs.');
@@ -226,13 +233,14 @@ export async function logResult(a, mode, note, ms = 0, now = Date.now()) {
 }
 
 // Historique récent (tous modes), lu seulement pour calculer la fragilité. rows : du plus récent au plus ancien.
-export const hist = { loaded: false, loading: null, rows: [] };
-export function loadHistory(days = 180) {
-  if (hist.loading) return hist.loading;
-  if (hist.loaded) return Promise.resolve();
-  const since = new Date(Date.now() - days * 86400000).toISOString();
-  hist.loading = getAll('astuce_revisions?select=astuce_id,note,mode,at&at=gte.' + enc(since) + '&order=at.desc')
-    .then((rows) => { hist.rows = rows; hist.loaded = true; })
+// days : fenêtre lue (Infinity pour tout l'historique, utile aux statistiques). Relue si une fenêtre plus large est demandée.
+export const hist = { loaded: false, loading: null, days: 0, rows: [] };
+export async function loadHistory(days = 180) {
+  if (hist.loading) await hist.loading.catch(() => {});
+  if (hist.loaded && hist.days >= days) return;
+  const since = Number.isFinite(days) ? '&at=gte.' + enc(new Date(Date.now() - days * 86400000).toISOString()) : '';
+  hist.loading = getAll('astuce_revisions?select=astuce_id,note,mode,at,jour' + since + '&order=at.desc')
+    .then((rows) => { hist.rows = rows; hist.days = days; hist.loaded = true; })
     .finally(() => { hist.loading = null; });
   return hist.loading;
 }

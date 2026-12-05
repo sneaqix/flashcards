@@ -1,26 +1,27 @@
 // Point d'entrée : chargement, navigation entre les onglets et synchronisation automatique.
-import * as S from './store.js?v=20261205231533';
-import { GitHub } from './github.js?v=20261205231533';
-import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261205231533';
-import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261205231533';
-import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261205231533';
-import { renderCartes, bindEditor } from './editor.js?v=20261205231533';
-import { renderCram, bindPractice } from './practice.js?v=20261205231533';
-import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261205231533';
-import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261205231533';
-import { bindViewer } from './viewer.js?v=20261205231533';
-import { bindCarnets } from './carnets.js?v=20261205231533';
-import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261205231533';
-import { renderStats } from './stats.js?v=20261205231533';
-import { renderSettings, bindSettings } from './settings.js?v=20261205231533';
-import { bindEdt } from './edt.js?v=20261205231533';
-import { renderNotes, bindNotes } from './notes.js?v=20261205231533';
-import { renderClasse, bindClasse } from './classe.js?v=20261205231533';
-import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261205231533';
-import { bindTheme } from './theme.js?v=20261205231533';
-import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261205231533';
-import { bindEntLink, handleEntReturn } from './entlink.js?v=20261205231533';
-import { renderAstuces, bindAstuces } from './astuces.js?v=20261205231533';
+import * as S from './store.js?v=20261205232716';
+import { GitHub } from './github.js?v=20261205232716';
+import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261205232716';
+import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261205232716';
+import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261205232716';
+import { renderCartes, bindEditor } from './editor.js?v=20261205232716';
+import { renderCram, bindPractice } from './practice.js?v=20261205232716';
+import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261205232716';
+import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261205232716';
+import { bindViewer } from './viewer.js?v=20261205232716';
+import { bindCarnets } from './carnets.js?v=20261205232716';
+import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261205232716';
+import { renderStats } from './stats.js?v=20261205232716';
+import { renderSettings, bindSettings } from './settings.js?v=20261205232716';
+import { bindEdt } from './edt.js?v=20261205232716';
+import { renderNotes, bindNotes } from './notes.js?v=20261205232716';
+import { renderClasse, bindClasse } from './classe.js?v=20261205232716';
+import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261205232716';
+import { bindTheme } from './theme.js?v=20261205232716';
+import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261205232716';
+import { bindEntLink, handleEntReturn } from './entlink.js?v=20261205232716';
+import { renderAstuces, bindAstuces } from './astuces.js?v=20261205232716';
+import { renderAstucesStats, bindAstucesStats } from './astuces-stats.js?v=20261205232716';
 
 state.views = {
   reviser: renderHome,
@@ -29,7 +30,7 @@ state.views = {
   cartes: renderCartes,
   classeur: renderClasseur,
   calendrier: renderAgenda,
-  stats: renderStats,
+  stats: () => { renderStats(); renderAstucesStats(); }, // section Astuces en bas (js/astuces-stats.js)
   notes: renderNotes,
   classe: renderClasse,
   parametres: renderSettings,
@@ -166,6 +167,7 @@ function bindEvents() {
   bindNotes();
   bindClasse();
   bindAstuces();
+  bindAstucesStats();
 
   // Sauvegarde quand on quitte l'appli, récupération des changements de l'autre appareil au retour.
   document.addEventListener('visibilitychange', () => {

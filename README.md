@@ -52,6 +52,8 @@ js/astuces.js         onglet Astuces : liste, filtres, paquets, formulaire, ajou
 js/astuces-data.js    accès aux tables des astuces (Supabase) et planification
 js/astuces-revision.js  sessions de révision des astuces (espacée, test complet, avant l'épreuve) et bilan
 js/astuces-test.js    préparation du test complet et du mode « Avant l'épreuve »
+js/astuces-photo.js   photos des astuces : compression (~200 Ko), envoi, lecture, suppression
+js/astuces-stats.js   section « Astuces » de l'onglet Statistiques
 js/symbar.js          barre de symboles LaTeX (insère au curseur, garde le clavier du téléphone ouvert)
 vendor/               JSZip, sql.js et fzstd (lecture et écriture des paquets Anki)
 js/agenda.js          onglet Calendrier (stocké dans agenda.json du dépôt privé)
@@ -149,11 +151,18 @@ sur ordinateur, il s'ajoute à la barre latérale. Pour les autres comptes et l'
   les trois dernières notes de l'historique, tous modes (30 %), les oublis (10 %) et la difficulté FSRS (10 %).
 - Le test complet et « Avant l'épreuve » **ne changent pas la planification** : seules les réponses sont gardées
   dans `astuce_revisions` (mode `test` ou `epreuve`).
+- **Photo** facultative (une par astuce), affichée au verso pendant les révisions. Compressée dans le navigateur
+  (côté le plus long à 1600 px au plus, JPEG d'environ 200 Ko) puis rangée dans le bucket privé `astuces-photos`
+  (`<uid>/<astuce>-<aléatoire>.jpg`, 512 Ko au plus) ; le fichier est supprimé quand la photo est remplacée,
+  retirée, ou quand l'astuce est supprimée.
+- **Statistiques** (en bas de l'onglet Statistiques) : nombre d'astuces, réponses et part de 🟢 sur 30 jours,
+  évolution sur 12 semaines (🔴 🟠 🟢), réussite par type d'erreur et par paquet (90 jours), fragilité moyenne,
+  astuces les plus ratées. Tous les modes comptent (révision espacée, test complet, avant l'épreuve).
 - **Complètement séparée de la révision des cartes** : rien dans `progress.json`, la révision du jour, la série,
   les statistiques, les rappels ni la page Camarades.
 
 ```
-tools/supabase-astuces.sql   tables astuce_paquets, astuces, astuce_revisions et leurs règles (à lancer dans le SQL Editor)
+tools/supabase-astuces.sql   tables astuce_paquets, astuces, astuce_revisions, bucket astuces-photos et leurs règles (à lancer dans le SQL Editor)
 ```
 
 Activer l'onglet pour un compte (identifiant en minuscules) :

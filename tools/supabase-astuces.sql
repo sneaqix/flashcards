@@ -80,6 +80,24 @@ revoke all on public.astuce_paquets, public.astuces, public.astuce_revisions fro
 grant select, insert, update, delete on public.astuce_paquets, public.astuces, public.astuce_revisions to authenticated;
 grant usage, select on sequence public.astuce_revisions_id_seq to authenticated;
 
+-- ---------- Photos des astuces (V3) : bucket privé, chacun dans son dossier <uid>/ ----------
+-- Compressées dans le navigateur (~200 Ko) ; 512 Ko au plus côté Supabase. Chemin gardé dans astuces.photo.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('astuces-photos', 'astuces-photos', false, 524288, array['image/jpeg', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists "astuces-photos : lecture perso" on storage.objects;
+drop policy if exists "astuces-photos : ajout perso" on storage.objects;
+drop policy if exists "astuces-photos : modif perso" on storage.objects;
+drop policy if exists "astuces-photos : suppression perso" on storage.objects;
+create policy "astuces-photos : lecture perso" on storage.objects for select
+  using (bucket_id = 'astuces-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "astuces-photos : ajout perso" on storage.objects for insert
+  with check (bucket_id = 'astuces-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "astuces-photos : modif perso" on storage.objects for update
+  using (bucket_id = 'astuces-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "astuces-photos : suppression perso" on storage.objects for delete
+  using (bucket_id = 'astuces-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
 -- ---------- Activer l'onglet pour un compte (à lancer à part, compte par compte) ----------
 -- update public.profiles set features = features || '{"astuces": true}'::jsonb
 -- where username = lower('Louison-BLEGER') returning username, features;

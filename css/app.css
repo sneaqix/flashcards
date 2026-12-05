@@ -1286,3 +1286,33 @@ body.as-list .toast { bottom: calc(var(--tabs-h) + 78px + env(safe-area-inset-bo
 .as-fraglist li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r1, 8px); background: var(--paper); }
 #asrDoneList:empty { display: none; }
 #asrDoneList .as-item { padding: 10px 12px; }
+
+/* ---------- Astuces V3 : photos et statistiques ---------- */
+.as-photo-view img { display: block; max-width: 100%; max-height: 50vh; border-radius: var(--r1, 8px); border: 1px solid var(--line); background: #fff; object-fit: contain; }
+.as-photo-view a { display: inline-block; cursor: zoom-in; }
+.as-photo .row > * { flex: 1 1 160px; }
+.badge.as-b-photo { background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+
+.as-stats { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; padding-top: 14px; border-top: 2px dashed var(--line); }
+.as-stats-title { margin: 0; font: 800 1.4rem var(--font-display); }
+.as-stats-body { display: flex; flex-direction: column; gap: 14px; }
+.chart .c-hard { fill: var(--hard); }
+.sw.c-hard { background: var(--hard); }
+.as-stats .hbar { grid-template-columns: 112px minmax(0, 1fr) 13.5em; }
+.as-stats .hbar .hv { text-align: right; }
+.as-stats .hbar .hl small { color: var(--muted); font-size: 0.78rem; }
+.as-st-table { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
+.as-st-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 84px 76px; gap: 8px; align-items: center; padding: 6px 4px; font-size: 0.92rem; }
+.as-st-row > span:not(.as-st-name) { text-align: right; font: 500 0.82rem var(--font-mono); color: var(--muted); }
+.as-st-row.head { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--line); }
+.as-st-row.head > span { font: inherit; }
+.as-st-row.mat { font-weight: 600; font-family: var(--font-display); border-top: 1px solid var(--line); }
+.as-st-row.mat > span:not(.as-st-name) { color: var(--ink); }
+.as-st-row.chap .as-st-name { padding-left: 16px; }
+.as-st-name { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .as-st-row { grid-template-columns: minmax(0, 1fr) 44px 58px 58px; gap: 6px; }
+  .as-stats .hbar { grid-template-columns: 34px minmax(0, 1fr) 12em; }
+  .as-stats .hbar .hl small { display: none; }
+}
+.as-photo .as-photo-view img { max-height: 240px; }

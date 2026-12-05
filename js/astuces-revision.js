@@ -3,10 +3,11 @@
 //    en apprentissage revient dans la session quand son heure arrive.
 //  - 'test' (test complet) et 'epreuve' (Avant l'épreuve) : Faux, Hésitant, Su ; seule une ligne d'historique est
 //    écrite, la planification ne change pas. Bilan à la fin, avec « Refaire les rouges et oranges ».
-import { $, renderFace, toast, setStatus, plural, showView, route, escapeHtml, textHtml, typeset } from './ui.js?v=20261205231533';
+import { $, renderFace, toast, setStatus, plural, showView, route, escapeHtml, textHtml, typeset } from './ui.js?v=20261205232716';
 import {
   ast, paquetOf, paquetLabel, typeInfo, dueTime, gradePreviews, recordGrade, logResult, setFavori, LEARN_AHEAD,
-} from './astuces-data.js?v=20261205231533';
+} from './astuces-data.js?v=20261205232716';
+import { photoUrl } from './astuces-photo.js?v=20261205232716';
 
 const LABELS = {
   srs: ['🔴 Raté', '🟠 Hésité', '🟢 Instantané'],
@@ -98,11 +99,30 @@ function show() {
   const ex = (a.exemple || '').trim();
   $('asrExBox').hidden = !ex;
   if (ex) renderFace($('asrEx'), ex);
+  showPhoto(a);
   const delays = rs.mode === 'srs' ? gradePreviews(a) : ['', '', ''];
   $('asrGrade').querySelectorAll('.g').forEach((b, i) => { b.querySelector('small').textContent = delays[i]; });
   $('asrBack').hidden = false;
   $('asrShow').hidden = true;
   $('asrGrade').hidden = false;
+}
+
+// Photo au verso (sous l'exemple) ; un clic l'ouvre en grand dans un nouvel onglet.
+function showPhoto(a) {
+  const box = $('asrPhotoBox'), link = $('asrPhotoLink'), img = $('asrPhoto');
+  box.hidden = true;
+  img.removeAttribute('src');
+  link.removeAttribute('href');
+  if (!a.photo) return;
+  const id = a.id;
+  photoUrl(a.photo)
+    .then((url) => {
+      if (!rs || rs.cur !== id || !rs.shown) return;
+      img.src = url;
+      link.href = url;
+      box.hidden = false;
+    })
+    .catch((e) => { if (rs && rs.cur === id) setStatus('asrStatus', 'Photo illisible : ' + e.message, 'error'); });
 }
 
 async function grade(g) {

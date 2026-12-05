@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261205231533">
-<link rel="stylesheet" href="css/themes.css?v=20261205231533">
+<link rel="stylesheet" href="css/app.css?v=20261205232716">
+<link rel="stylesheet" href="css/themes.css?v=20261205232716">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -507,6 +507,15 @@
         </div>
       </div>
       <label class="check"><input type="checkbox" id="asfFav"> ★ Favori</label>
+      <div class="field as-photo">
+        <span class="label">Photo (facultative)</span>
+        <div id="asfPhotoPrev" class="as-photo-view" hidden><img id="asfPhotoImg" alt="Photo de l'astuce"></div>
+        <div class="row">
+          <label class="button ghost file"><span id="asfPhotoPick">Ajouter une photo</span><input id="asfPhoto" type="file" accept="image/*"></label>
+          <button id="asfPhotoDel" class="ghost" type="button" hidden>Retirer la photo</button>
+        </div>
+        <p class="sub" id="asfPhotoInfo"></p>
+      </div>
     </div>
     <p class="sub preview-label">Aperçu</p>
     <article class="card as-card">
@@ -556,6 +565,9 @@
           <div id="asrExBox" class="as-ex" hidden>
             <p class="tag">Exemple ou piège</p>
             <div class="face" id="asrEx"></div>
+          </div>
+          <div id="asrPhotoBox" class="as-photo-view" hidden>
+            <a id="asrPhotoLink" target="_blank" rel="noopener" title="Ouvrir la photo en grand"><img id="asrPhoto" alt="Photo de l'astuce"></a>
           </div>
         </div>
       </article>
@@ -973,6 +985,10 @@
       <p class="sub">Touche une carte pour la reformuler ou la découper en cartes plus simples.</p>
       <ul id="hardList" class="card-list"></ul>
     </div>
+    <div id="asStats" class="as-stats" hidden>
+      <h2 class="as-stats-title">Astuces</h2>
+      <div id="asStatsBody" class="as-stats-body"></div>
+    </div>
   </section>
 
   <!-- ============ Réglages ============ -->
@@ -1304,7 +1320,7 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261205231533"></script>
+<script type="module" src="js/app.js?v=20261205232716"></script>
 <dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
   <h2 id="entReturnTitle">Connexion à ton ENT</h2>
   <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>

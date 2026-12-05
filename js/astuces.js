@@ -1,14 +1,15 @@
 // Onglet Astuces : liste, filtres, gestion des paquets, formulaire avec aperçu et ajout rapide.
 // Réservé aux comptes Supabase dont profiles.features contient astuces = true (state.astucesOn, js/account.js).
 // Données : js/astuces-data.js ; révision : js/astuces-revision.js.
-import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261205231533';
+import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261205232716';
 import {
   ast, loadAstuces, matieres, paquetOf, paquetLabel, createPaquet, renamePaquet, renameMatiere, deletePaquet, deleteMatiere,
-  saveAstuce, deleteAstuce, setFavori, isDue, isNew, TYPES_ERREUR, typeInfo,
-} from './astuces-data.js?v=20261205231533';
-import { attachSymbar } from './symbar.js?v=20261205231533';
-import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261205231533';
-import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261205231533';
+  saveAstuce, deleteAstuce, setFavori, setPhoto, isDue, isNew, TYPES_ERREUR, typeInfo,
+} from './astuces-data.js?v=20261205232716';
+import { attachSymbar } from './symbar.js?v=20261205232716';
+import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261205232716';
+import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261205232716';
+import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261205232716';
 
 const PAGE = 50; // astuces affichées à la fois (MathJax met en forme chacune)
 // paquet : '' (tous), 'none' (sans paquet), 'm:<matière>' ou 'p:<id du chapitre>' ; fav : seulement les favoris.
@@ -113,7 +114,8 @@ function itemHtml(a) {
   const t = typeInfo(a.type_erreur);
   const badges = (a.a_completer ? '<span class="badge as-b-todo">À compléter</span>' : '') +
     (t ? '<span class="badge as-b-type" title="' + escapeHtml(t.nom) + '">' + escapeHtml(t.sigle) + '</span>' : '') +
-    (isDue(a) && !isNew(a) ? '<span class="badge as-b-due">À revoir</span>' : '');
+    (isDue(a) && !isNew(a) ? '<span class="badge as-b-due">À revoir</span>' : '') +
+    (a.photo ? '<span class="badge as-b-photo" title="Avec photo">📷</span>' : '');
   return '<li class="as-li"><button type="button" class="as-item" data-id="' + escapeHtml(a.id) + '">' +
     '<span class="as-where">' + escapeHtml(paquetLabel(paquetOf(a))) + '</span>' +
     '<span class="as-trig">' + textHtml(a.declencheur) + '</span>' +
@@ -268,7 +270,8 @@ const snapshot = () => JSON.stringify(readForm());
 // preset : { focus: id du champ à activer } pour « Ajouter et compléter ».
 export function openAstuce(id, preset = {}) {
   const a = id ? ast.items.find((x) => x.id === id) : null;
-  edit = { id: a ? a.id : null, busy: false };
+  // photo : chemin enregistré ; newPhoto : photo choisie (compressée), envoyée à l'enregistrement ; removePhoto : à retirer.
+  edit = { id: a ? a.id : null, busy: false, photo: a ? a.photo : null, newPhoto: null, newPhotoUrl: null, removePhoto: false };
   $('asfTitle').textContent = a ? 'Modifier l\'astuce' : 'Nouvelle astuce';
   fillPaquetSelect($('asfPaquet'), false);
   $('asfTrig').value = a ? a.declencheur : '';
@@ -285,6 +288,7 @@ export function openAstuce(id, preset = {}) {
   discardUntil = 0;
   showView('astuce');
   renderPreview();
+  paintPhoto();
   const f = preset.focus ? $(preset.focus) : a ? null : $('asfTrig');
   if (f) f.focus();
 }
@@ -307,13 +311,79 @@ function setFormBusy(busy) {
   ['asfSave', 'asfDelete', 'asfDeleteYes', 'asfBack'].forEach((id) => { $(id).disabled = busy; });
 }
 
+// ---------- Photo (facultative, une par astuce) ----------
+function paintPhoto() {
+  const img = $('asfPhotoImg');
+  const shown = edit.newPhoto ? edit.newPhotoUrl : edit.removePhoto ? null : edit.photo;
+  $('asfPhotoPrev').hidden = !shown;
+  $('asfPhotoDel').hidden = !shown;
+  $('asfPhotoPick').textContent = shown ? 'Changer la photo' : 'Ajouter une photo';
+  $('asfPhotoInfo').textContent = edit.newPhoto ? 'Photo compressée : ' + Math.round(edit.newPhoto.size / 1024) + ' Ko, envoyée à l\'enregistrement.'
+    : edit.removePhoto ? 'La photo sera retirée à l\'enregistrement.' : '';
+  img.removeAttribute('src');
+  if (!shown) return;
+  if (edit.newPhoto) { img.src = edit.newPhotoUrl; return; }
+  const path = edit.photo;
+  photoUrl(path)
+    .then((url) => { if (edit && edit.photo === path && !edit.newPhoto && !edit.removePhoto) img.src = url; })
+    .catch((e) => { $('asfPhotoInfo').textContent = 'Photo illisible : ' + e.message; });
+}
+function dropNewPhoto() {
+  if (edit && edit.newPhotoUrl) URL.revokeObjectURL(edit.newPhotoUrl);
+  if (edit) { edit.newPhoto = null; edit.newPhotoUrl = null; }
+}
+async function pickPhoto() {
+  const input = $('asfPhoto');
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file || !edit) return;
+  $('asfPhotoInfo').textContent = 'Compression…';
+  try {
+    const blob = await compressPhoto(file);
+    if (!edit) return;
+    dropNewPhoto();
+    edit.newPhoto = blob;
+    edit.newPhotoUrl = URL.createObjectURL(blob);
+    edit.removePhoto = false;
+    paintPhoto();
+  } catch (e) {
+    $('asfPhotoInfo').textContent = e.message;
+  }
+}
+function removePhotoChoice() {
+  if (!edit) return;
+  if (edit.newPhoto) dropNewPhoto(); else edit.removePhoto = true;
+  paintPhoto();
+}
+const formDirty = () => !!edit && (snapshot() !== edit.initial || !!edit.newPhoto || (edit.removePhoto && !!edit.photo));
+
 async function submitForm() {
   if (!edit || edit.busy) return;
   const isEdit = !!edit.id;
   setFormBusy(true);
   setStatus('asfStatus', 'Enregistrement…');
   try {
-    await saveAstuce(edit.id, readForm());
+    let row = await saveAstuce(edit.id, readForm());
+    // L'astuce existe désormais : un nouvel essai après un échec de la photo ne la recréera pas.
+    edit.id = row.id;
+    edit.initial = snapshot();
+    const old = row.photo;
+    if (edit.newPhoto) {
+      setStatus('asfStatus', 'Envoi de la photo…');
+      let path;
+      try {
+        path = await uploadPhoto(row.id, edit.newPhoto);
+        row = await setPhoto(row, path);
+      } catch (e) {
+        if (path) deletePhotoFile(path); // envoyée mais pas rattachée à l'astuce
+        throw new Error('Astuce enregistrée, mais la photo n\'a pas pu être envoyée : ' + e.message);
+      }
+      if (old) deletePhotoFile(old);
+    } else if (edit.removePhoto && old) {
+      await setPhoto(row, null);
+      deletePhotoFile(old);
+    }
+    dropNewPhoto();
     edit = null;
     toast(isEdit ? 'Astuce modifiée.' : 'Astuce ajoutée.');
     route();
@@ -326,11 +396,12 @@ async function submitForm() {
 
 function leaveForm() {
   if (edit && edit.busy) return;
-  if (edit && snapshot() !== edit.initial && Date.now() > discardUntil) {
+  if (formDirty() && Date.now() > discardUntil) {
     discardUntil = Date.now() + 4000;
     setStatus('asfStatus', 'Modifications non enregistrées : appuie encore sur Retour pour les abandonner.', 'error');
     return;
   }
+  dropNewPhoto();
   edit = null;
   route();
 }
@@ -339,7 +410,10 @@ async function removeAstuce() {
   if (!edit || !edit.id || edit.busy) return;
   setFormBusy(true);
   try {
+    const a = ast.items.find((x) => x.id === edit.id);
     await deleteAstuce(edit.id);
+    if (a && a.photo) deletePhotoFile(a.photo);
+    dropNewPhoto();
     edit = null;
     toast('Astuce supprimée.');
     route();
@@ -423,6 +497,8 @@ export function bindAstuces() {
 
   // Formulaire
   attachSymbar($('asfSymbar'), [$('asfTrig'), $('asfRefl'), $('asfEx')]);
+  $('asfPhoto').addEventListener('change', pickPhoto);
+  $('asfPhotoDel').addEventListener('click', removePhotoChoice);
   ['asfTrig', 'asfRefl', 'asfEx'].forEach((id) => $(id).addEventListener('input', updatePreview));
   $('asfBack').addEventListener('click', leaveForm);
   $('asfSave').addEventListener('click', submitForm);
