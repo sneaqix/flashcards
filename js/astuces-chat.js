@@ -3,13 +3,13 @@
 // répond avec un texte et des brouillons (nouvelle astuce, modification, nouveau paquet). L'assistant ne crée rien :
 // c'est ici, quand l'élève valide un brouillon, que l'astuce est enregistrée (fonctions de js/astuces-data.js, RLS).
 // Table astuce_chat_messages et fonctions asc_* : tools/supabase-astuces-chat.sql.
-import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261206005243';
+import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261206010016';
 import {
   ast, loadAstuces, paquetLabel, createPaquet, saveAstuce, typeInfo,
-} from './astuces-data.js?v=20261206005243';
-import { attachSymbar } from './symbar.js?v=20261206005243';
-import { compressPhoto } from './astuces-photo.js?v=20261206005243';
-import { openAstuce } from './astuces.js?v=20261206005243';
+} from './astuces-data.js?v=20261206010016';
+import { attachSymbar } from './symbar.js?v=20261206010016';
+import { compressPhoto } from './astuces-photo.js?v=20261206010016';
+import { openAstuce } from './astuces.js?v=20261206010016';
 
 const BUCKET = 'astuces-chat';
 const MAX_TEXT = 4000;
@@ -464,11 +464,21 @@ function layout() {
   const view = $('view-ascchat');
   if (view.hidden) return;
   const vv = window.visualViewport;
-  const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight; // bas de la zone visible (au-dessus du clavier)
-  const typing = document.body.classList.contains('asc-typing');
-  const tabs = phone.matches && !typing ? (document.querySelector('.tabs') || {}).offsetHeight || 0 : 0;
+  const vh = vv ? vv.height : window.innerHeight;   // hauteur visible (au-dessus du clavier)
+  const offTop = vv ? vv.offsetTop : 0;             // décalage de la zone visible quand Safari fait glisser la page
+  if (phone.matches) {
+    // Téléphone : la vue est fixée sur la zone visible (css/app.css), indépendamment du défilement de la page.
+    // Sans clavier : sous l'en-tête et au-dessus de la barre d'onglets ; pendant la frappe : tout l'écran visible.
+    const typing = document.body.classList.contains('asc-typing');
+    const header = document.querySelector('header.top');
+    const head = typing || !header ? 0 : header.offsetTop + header.offsetHeight + 6;
+    const tabs = typing ? 0 : (document.querySelector('.tabs') || {}).offsetHeight || 0;
+    view.style.setProperty('--asc-top', Math.round(offTop + head) + 'px');
+    view.style.setProperty('--asc-h', Math.max(200, Math.round(vh - head - tabs)) + 'px');
+    return;
+  }
   const top = view.getBoundingClientRect().top;
-  view.style.setProperty('--asc-h', Math.max(260, Math.round(bottom - top - tabs - (phone.matches ? 8 : 18))) + 'px');
+  view.style.setProperty('--asc-h', Math.max(260, Math.round(offTop + vh - top - 18)) + 'px');
 }
 let blurTimer;
 function setTyping(on) {

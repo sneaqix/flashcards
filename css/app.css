@@ -1453,3 +1453,14 @@ body.asc-open .app { padding-bottom: 0; }
   body.asc-typing .tabs, body.asc-typing header.top { display: none; }
   .asc-bubble { max-width: 94%; }
 }
+/* Téléphone : la conversation est fixée sur la zone visible de l'écran (js/astuces-chat.js → layout()) :
+   le clavier et le défilement de Safari ne peuvent plus pousser le champ de saisie hors de vue. */
+@media (max-width: 899px) {
+  html:has(body.asc-open), body.asc-open { overflow: hidden; overscroll-behavior: none; }
+  body.asc-open #view-ascchat {
+    position: fixed; z-index: 15; left: 0; right: 0; top: var(--asc-top, 0px); height: var(--asc-h, 70vh);
+    padding: 0 max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px));
+    background: var(--paper);
+  }
+  body.asc-open.asc-typing #view-ascchat { padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
+}
