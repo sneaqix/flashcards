@@ -22,7 +22,9 @@ Appli web de flashcards pour réviser la prépa TSI, sur PC et téléphone : htt
 - Planificateur d'examen : pour chaque DS ou colle du calendrier avec ses chapitres, une dose quotidienne de cartes s'ajoute à la révision du jour (tout découvert avant les 3 derniers jours, puis tout revu une dernière fois).
 - Import et export de paquets Anki (.apkg), images et textes à trous compris (Réglages › Paquets Anki).
 - Astuces (comptes activés seulement) : réflexes « Si je vois… → Je pense à… » en LaTeX, rangés dans leurs propres
-  paquets (matière › chapitre), avec type d'erreur, ajout rapide et révision espacée séparée des cartes.
+  paquets (matière › chapitre), avec type d'erreur, photo, favoris, ajout rapide, révision espacée séparée des cartes,
+  test complet, mode « Avant l'épreuve », statistiques, et un assistant (Claude, sur le serveur) qui propose des
+  astuces à valider à partir de tes explications, photos et PDF.
 - Progression synchronisée dans un dépôt privé GitHub.
 
 ## Organisation
@@ -55,8 +57,8 @@ js/astuces-test.js    préparation du test complet et du mode « Avant l'épreuv
 js/astuces-photo.js   photos des astuces : compression (~200 Ko), envoi, lecture, suppression
 js/astuces-stats.js   section « Astuces » de l'onglet Statistiques
 js/astuces-chat.js    assistant de l'onglet Astuces : conversation, pièces jointes, brouillons à valider
-server/assistant-worker.py  serveur de l'assistant (Claude Code non interactif), consignes dans server/assistant-prompt.md
 js/symbar.js          barre de symboles LaTeX (insère au curseur, garde le clavier du téléphone ouvert)
+server/assistant-worker.py  serveur de l'assistant (Claude Code non interactif), consignes dans server/assistant-prompt.md
 vendor/               JSZip, sql.js et fzstd (lecture et écriture des paquets Anki)
 js/agenda.js          onglet Calendrier (stocké dans agenda.json du dépôt privé)
 js/notifs.js          réglages des notifications et abonnement de l'appareil
@@ -207,6 +209,10 @@ server/flashcards-assistant.service  service systemd
   FC_ASSISTANT_MODEL=sonnet            facultatif
   FC_ASSISTANT_MAX_ASTUCES=300         facultatif
   ```
+  `SUPABASE_URL` est celle des autres scripts. La notification passe par `server/notify.mjs push`, qui garde ses
+  propres variables (`SUPABASE_SECRET_KEY`, `VAPID_PRIVATE_JWK`).
+- Ordre d'installation : `tools/supabase-astuces.sql`, activation du compte (`features.astuces`), puis
+  `tools/supabase-astuces-chat.sql`, la clé dédiée dans le `.env`, enfin le service.
 - Installation : `sudo cp server/flashcards-assistant.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-assistant`.
   Journal : `journalctl -u flashcards-assistant -f`. Après une mise à jour : `sudo systemctl restart flashcards-assistant`.
 
