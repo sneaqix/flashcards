@@ -1,14 +1,14 @@
 // Accueil (révision du jour) et déroulement d'une session de révision.
-import * as S from './store.js?v=20261206010016';
+import * as S from './store.js?v=20261206182644';
 import {
   $, state, escapeHtml, textHtml, renderFace, typeset, toast, plural, saveProgress, activeChapters, dailyChapters, dailyOff,
   canEdit, faceContent, expectedAnswer, firstLine, chapterCounts, showView, goTab, clozeParts, isCloze, imageUrl,
-} from './ui.js?v=20261206010016';
-import { scheduleSync } from './sync.js?v=20261206010016';
-import { renderTodo, examsAhead, openAgendaItem, TYPES, matColor } from './agenda.js?v=20261206010016';
-import { docsOfChapter, showChapterDocs } from './classeur.js?v=20261206010016';
-import { openEditor } from './editor.js?v=20261206010016';
-import { startMixRound } from './practice.js?v=20261206010016';
+} from './ui.js?v=20261206182644';
+import { scheduleSync } from './sync.js?v=20261206182644';
+import { renderTodo, examsAhead, openAgendaItem, TYPES, matColor } from './agenda.js?v=20261206182644';
+import { docsOfChapter, showChapterDocs } from './classeur.js?v=20261206182644';
+import { openEditor } from './editor.js?v=20261206182644';
+import { startMixRound } from './practice.js?v=20261206182644';
 
 const GRADE_LABELS = ['À revoir', 'Difficile', 'Correct', 'Facile'];
 

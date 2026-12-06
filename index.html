@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261206010016">
-<link rel="stylesheet" href="css/themes.css?v=20261206010016">
+<link rel="stylesheet" href="css/app.css?v=20261206182644">
+<link rel="stylesheet" href="css/themes.css?v=20261206182644">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -1260,7 +1260,23 @@
                 </div>
                 <p class="sub" id="entGoHint" hidden>Sur iPhone, si la page s'ouvre dans l'appli sans tes signets, copie le lien et colle-le dans Safari.</p>
               </li>
-              <li><b>Sur la page blanche</b> qui s'affiche ensuite, ouvre tes favoris et touche <b>Connexion ENT</b>. Tu reviens ici et la connexion se termine toute seule.</li>
+              <li><b>Sur la page blanche</b> qui s'affiche ensuite, ouvre tes favoris et touche <b>Connexion ENT</b>. Tu reviens ici et la connexion se termine toute seule.
+                <details class="ent-how" id="entPcHow">
+                  <summary>Sur ordinateur (Chrome) : « Les informations… ne sont pas sécurisées »</summary>
+                  <p class="sub">Chrome bloque alors la page blanche : le favori ne peut pas lire le code. Récupère-le à la main :</p>
+                  <ol>
+                    <li>Dans l'onglet de connexion de Mon Bureau Numérique, <b>avant de te connecter</b>, appuie sur <b>F12</b>, ouvre l'onglet <b>Réseau</b> (Network) et coche <b>Conserver le journal</b> (Preserve log).</li>
+                    <li>Connecte-toi. Quand l'avertissement de Chrome apparaît, ne clique sur rien.</li>
+                    <li>Clique dans le panneau Réseau, fais <b>Ctrl+F</b> et cherche <b>OC-</b>. Clique sur le résultat, puis copie le code qui commence par <b>OC-</b> (tu peux copier toute la ligne).</li>
+                    <li>Colle-le ci-dessous et valide, dans les minutes qui suivent (le code expire vite).</li>
+                  </ol>
+                  <label for="entPasteCode">Colle le code ici</label>
+                  <div class="row">
+                    <input id="entPasteCode" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="OC-…">
+                    <button id="entPasteGo" class="primary small" type="button">Valider</button>
+                  </div>
+                </details>
+              </li>
             </ol>
           </div>
         </div>
@@ -1343,7 +1359,7 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261206010016"></script>
+<script type="module" src="js/app.js?v=20261206182644"></script>
 <dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
   <h2 id="entReturnTitle">Connexion à ton ENT</h2>
   <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>

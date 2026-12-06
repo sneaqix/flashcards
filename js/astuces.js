@@ -1,16 +1,16 @@
 // Onglet Astuces : liste, filtres, gestion des paquets, formulaire avec aperçu et ajout rapide.
 // Réservé aux comptes Supabase dont profiles.features contient astuces = true (state.astucesOn, js/account.js).
 // Données : js/astuces-data.js ; révision : js/astuces-revision.js.
-import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261206010016';
+import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261206182644';
 import {
   ast, loadAstuces, matieres, paquetOf, paquetLabel, createPaquet, renamePaquet, renameMatiere, deletePaquet, deleteMatiere,
   saveAstuce, deleteAstuce, setFavori, setPhoto, isDue, isNew, TYPES_ERREUR, typeInfo,
-} from './astuces-data.js?v=20261206010016';
-import { attachSymbar } from './symbar.js?v=20261206010016';
-import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261206010016';
-import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261206010016';
-import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261206010016';
-import { openChat } from './astuces-chat.js?v=20261206010016';
+} from './astuces-data.js?v=20261206182644';
+import { attachSymbar } from './symbar.js?v=20261206182644';
+import { startAstucesReview, bindAstucesReview } from './astuces-revision.js?v=20261206182644';
+import { openModeSetup, bindAstucesTest } from './astuces-test.js?v=20261206182644';
+import { compressPhoto, photoUrl, uploadPhoto, deletePhotoFile } from './astuces-photo.js?v=20261206182644';
+import { openChat } from './astuces-chat.js?v=20261206182644';
 
 const PAGE = 50; // astuces affichées à la fois (MathJax met en forme chacune)
 // paquet : '' (tous), 'none' (sans paquet), 'm:<matière>' ou 'p:<id du chapitre>' ; fav : seulement les favoris.

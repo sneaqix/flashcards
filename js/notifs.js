@@ -2,10 +2,10 @@
 // les réglages dans notifications/config.json du compte ; le serveur de la classe envoie les rappels
 // (server/notify.mjs) et prévient quand les cartes d'un PDF sont prêtes.
 // Sur iPhone, il faut ouvrir l'appli depuis l'écran d'accueil.
-import { isConflict } from './github.js?v=20261206010016';
-import { deviceId } from './store.js?v=20261206010016';
-import { $, state, canSync } from './ui.js?v=20261206010016';
-import { entStatus } from './entlink.js?v=20261206010016';
+import { isConflict } from './github.js?v=20261206182644';
+import { deviceId } from './store.js?v=20261206182644';
+import { $, state, canSync } from './ui.js?v=20261206182644';
+import { entStatus } from './entlink.js?v=20261206182644';
 
 const CONFIG = 'notifications/config.json';
 // Clé publique VAPID du serveur (la clé privée n'est que sur le serveur).

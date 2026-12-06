@@ -9,9 +9,9 @@
 //    le serveur l'échange contre les jetons et les range chiffrés. Le site ne voit jamais de jeton.
 // La page de retour marche même sans être connecté à l'appli dans ce navigateur (le secret suffit) :
 // sur iPhone, le favori s'ouvre dans Safari alors que l'appli de l'écran d'accueil a sa propre session.
-import { $, state, setStatus, toast } from './ui.js?v=20261206010016';
-import { publicRpc } from './supa.js?v=20261206010016';
-import { loadProfile } from './account.js?v=20261206010016';
+import { $, state, setStatus, toast } from './ui.js?v=20261206182644';
+import { publicRpc } from './supa.js?v=20261206182644';
+import { loadProfile } from './account.js?v=20261206182644';
 
 // Clé publique du serveur (la clé privée n'est que dans son .env) : node server/skolengo-sync.mjs keys
 const LINK_PUBLIC_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz7pMjJqP7eWpZKEhPt9f9+k0Pb5gKXeIdRHWXCSIV660Xqils3JXjyTnwuMutX+tqBhLRRpZqXaN0R7pjEVu0kf4jj3+Bee8LQ4urqYfuuhxEcZ0IudM9BM9fC6n20FR/AhMQMHAxup9vRzUu4Fj4srgymc5nSDXR5BpAmvcgE5cCLrX5u91yC3V6amajgCMSkp1RzffGBmhE4ItE2/9nkMX8DWWhKu9ul0trqRbweQ5mi2BWHWETiweulkTdnBkLUVcrRGPhMoe52j2/J3Ez9BFWN5Jl3fLT/Rk9TCDYvaxlBri2ILM4WDUd4GucBHCexNcBJShiNffNTKPoBPytwIDAQAB';
@@ -205,6 +205,8 @@ export function bindEntLink() {
   $('entOffNo').addEventListener('click', () => { $('entOffConfirm').hidden = true; });
   $('entOffYes').addEventListener('click', disconnect);
   $('entReturnClose').addEventListener('click', () => $('entReturnDlg').close());
+  $('entPasteGo').addEventListener('click', () => { pasteCode().catch(() => {}); });
+  $('entPasteCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); pasteCode().catch(() => {}); } });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !$('view-parametres').hidden && isSupabase()) renderEntSettings();
   });
@@ -220,6 +222,22 @@ export async function handleEntReturn() {
   const st = p.get('s') || lsGet(LS_STATE) || '';
   // Le code ne reste ni dans l'adresse ni dans l'historique.
   history.replaceState(null, '', location.pathname + location.search + '#parametres');
+  return submitCode(code, st);
+}
+
+// Code collé à la main (ordinateur : Chrome bloque la page blanche, le code est lu dans l'onglet Réseau).
+async function pasteCode() {
+  const raw = $('entPasteCode').value;
+  const m = raw.match(/OC-[A-Za-z0-9._-]{8,400}/);
+  if (!m) { toast('Aucun code commençant par « OC- » dans ce que tu as collé.'); return; }
+  const st = linkState || lsGet(LS_STATE) || '';
+  if (!UUID_RE.test(st)) { toast('Ouvre d\'abord le lien de connexion (étape 2), puis colle le nouveau code.'); return; }
+  $('entPasteCode').value = '';
+  await submitCode(m[0], st);
+}
+
+// Envoi du code au serveur (favori ou collage) puis suivi jusqu'au résultat.
+async function submitCode(code, st) {
   const dlg = $('entReturnDlg');
   const say = (msg, kind) => {
     $('entReturnMsg').textContent = msg;

@@ -1464,3 +1464,7 @@ body.asc-open .app { padding-bottom: 0; }
   }
   body.asc-open.asc-typing #view-ascchat { padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
 }
+#entPcHow label { display: block; margin-top: 10px; }
+#entPcHow .row { flex-wrap: nowrap; }
+#entPcHow .row input { flex: 1; min-width: 0; }
+#entPcHow .row button { flex: none; width: auto; }

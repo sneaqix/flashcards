@@ -1,5 +1,5 @@
 // État partagé de l'appli et petits outils d'affichage.
-import * as S from './store.js?v=20261206010016';
+import * as S from './store.js?v=20261206182644';
 
 export const $ = (id) => document.getElementById(id);
 export const TABS = ['reviser', 'bachotage', 'astuces', 'cartes', 'classeur', 'calendrier', 'stats', 'notes', 'classe', 'parametres'];
