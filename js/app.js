@@ -1,28 +1,29 @@
 // Point d'entrée : chargement, navigation entre les onglets et synchronisation automatique.
-import * as S from './store.js?v=20261209205633';
-import { GitHub } from './github.js?v=20261209205633';
-import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261209205633';
-import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261209205633';
-import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261209205633';
-import { renderCartes, bindEditor } from './editor.js?v=20261209205633';
-import { renderCram, bindPractice } from './practice.js?v=20261209205633';
-import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261209205633';
-import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261209205633';
-import { bindViewer } from './viewer.js?v=20261209205633';
-import { bindCarnets } from './carnets.js?v=20261209205633';
-import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261209205633';
-import { renderStats } from './stats.js?v=20261209205633';
-import { renderSettings, bindSettings } from './settings.js?v=20261209205633';
-import { bindEdt } from './edt.js?v=20261209205633';
-import { renderNotes, bindNotes } from './notes.js?v=20261209205633';
-import { renderClasse, bindClasse } from './classe.js?v=20261209205633';
-import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261209205633';
-import { bindTheme } from './theme.js?v=20261209205633';
-import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261209205633';
-import { bindEntLink, handleEntReturn } from './entlink.js?v=20261209205633';
-import { renderAstuces, bindAstuces } from './astuces.js?v=20261209205633';
-import { renderAstucesStats, bindAstucesStats } from './astuces-stats.js?v=20261209205633';
-import { bindAstucesChat, openChatFromLink } from './astuces-chat.js?v=20261209205633';
+import * as S from './store.js?v=20261210000107';
+import { GitHub } from './github.js?v=20261210000107';
+import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261210000107';
+import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261210000107';
+import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261210000107';
+import { renderCartes, bindEditor } from './editor.js?v=20261210000107';
+import { renderCram, bindPractice } from './practice.js?v=20261210000107';
+import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261210000107';
+import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261210000107';
+import { bindViewer } from './viewer.js?v=20261210000107';
+import { bindCarnets } from './carnets.js?v=20261210000107';
+import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261210000107';
+import { renderStats } from './stats.js?v=20261210000107';
+import { renderSettings, bindSettings } from './settings.js?v=20261210000107';
+import { bindEdt } from './edt.js?v=20261210000107';
+import { renderNotes, bindNotes } from './notes.js?v=20261210000107';
+import { bindEdgeBack } from './edgeback.js?v=20261210000107';
+import { renderClasse, bindClasse } from './classe.js?v=20261210000107';
+import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261210000107';
+import { bindTheme } from './theme.js?v=20261210000107';
+import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261210000107';
+import { bindEntLink, handleEntReturn } from './entlink.js?v=20261210000107';
+import { renderAstuces, bindAstuces } from './astuces.js?v=20261210000107';
+import { renderAstucesStats, bindAstucesStats } from './astuces-stats.js?v=20261210000107';
+import { bindAstucesChat, openChatFromLink } from './astuces-chat.js?v=20261210000107';
 
 state.views = {
   reviser: renderHome,
@@ -171,6 +172,7 @@ function bindEvents() {
   bindEdt();
   bindAccount();
   bindNotes();
+  bindEdgeBack();
   bindClasse();
   bindAstuces();
   bindAstucesStats();

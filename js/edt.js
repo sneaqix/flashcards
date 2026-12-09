@@ -1,8 +1,9 @@
 // Emploi du temps de Mon Bureau Numérique (Skolengo), récupéré par le serveur de la classe (server/skolengo-sync.mjs).
 // L'appli lit edt/edt.json ; le jeton ENT reste sur le serveur.
-import { matColor, PALETTE } from './agenda.js?v=20261209205633';
-import { $, state, escapeHtml, canSync, setStatus, showView } from './ui.js?v=20261209205633';
-import { showEntSync, requestEntSync } from './entsync.js?v=20261209205633';
+import { matColor, PALETTE } from './agenda.js?v=20261210000107';
+import { $, state, escapeHtml, canSync, setStatus, showView } from './ui.js?v=20261210000107';
+import { edgeTouch } from './edgeback.js?v=20261210000107';
+import { showEntSync, requestEntSync } from './entsync.js?v=20261210000107';
 
 const DATA = 'edt/edt.json';
 const LS = 'fc.edt';
@@ -169,7 +170,7 @@ export function bindEdt() {
   desk.addEventListener('change', () => { if (!$('view-edt').hidden) render(); });
   // Glisser à gauche / à droite sur téléphone : jour suivant / précédent.
   let x0 = null;
-  $('edtBody').addEventListener('touchstart', (e) => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  $('edtBody').addEventListener('touchstart', (e) => { x0 = e.touches.length === 1 && !edgeTouch(e) ? e.touches[0].clientX : null; }, { passive: true });
   $('edtBody').addEventListener('touchend', (e) => {
     if (x0 === null || desk.matches) return;
     const dx = e.changedTouches[0].clientX - x0;

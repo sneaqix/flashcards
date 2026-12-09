@@ -9,9 +9,9 @@
 //    le serveur l'échange contre les jetons et les range chiffrés. Le site ne voit jamais de jeton.
 // La page de retour marche même sans être connecté à l'appli dans ce navigateur (le secret suffit) :
 // sur iPhone, le favori s'ouvre dans Safari alors que l'appli de l'écran d'accueil a sa propre session.
-import { $, state, setStatus, toast } from './ui.js?v=20261209205633';
-import { publicRpc } from './supa.js?v=20261209205633';
-import { loadProfile } from './account.js?v=20261209205633';
+import { $, state, setStatus, toast } from './ui.js?v=20261210000107';
+import { publicRpc } from './supa.js?v=20261210000107';
+import { loadProfile } from './account.js?v=20261210000107';
 
 // Clé publique du serveur (la clé privée n'est que dans son .env) : node server/skolengo-sync.mjs keys
 const LINK_PUBLIC_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz7pMjJqP7eWpZKEhPt9f9+k0Pb5gKXeIdRHWXCSIV660Xqils3JXjyTnwuMutX+tqBhLRRpZqXaN0R7pjEVu0kf4jj3+Bee8LQ4urqYfuuhxEcZ0IudM9BM9fC6n20FR/AhMQMHAxup9vRzUu4Fj4srgymc5nSDXR5BpAmvcgE5cCLrX5u91yC3V6amajgCMSkp1RzffGBmhE4ItE2/9nkMX8DWWhKu9ul0trqRbweQ5mi2BWHWETiweulkTdnBkLUVcrRGPhMoe52j2/J3Ez9BFWN5Jl3fLT/Rk9TCDYvaxlBri2ILM4WDUd4GucBHCexNcBJShiNffNTKPoBPytwIDAQAB';

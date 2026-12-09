@@ -1479,3 +1479,6 @@ body.asc-open .app { padding-bottom: 0; }
 @media (max-width: 899px) {
   html { touch-action: pan-x pan-y; }
 }
+
+/* Glissement retour depuis le bord gauche (js/edgeback.js) */
+.view.edge-drag { will-change: transform; box-shadow: -10px 0 28px rgb(0 0 0 / 0.28); background: var(--bg); position: relative; z-index: 5; }

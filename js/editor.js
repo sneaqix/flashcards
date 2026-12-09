@@ -1,15 +1,16 @@
 // Onglet Cartes : recherche dans toutes les matières, filtres et éditeur de cartes.
-import * as S from './store.js?v=20261209205633';
-import { retrievability } from './scheduler.js?v=20261209205633';
+import * as S from './store.js?v=20261210000107';
+import { retrievability } from './scheduler.js?v=20261210000107';
 import {
   $, state, escapeHtml, renderFace, typeset, toast, setStatus, plural, canEdit, newId,
   showView, route, firstLine, imageUrl, faceContent, saveProgress,
-} from './ui.js?v=20261209205633';
-import { PALETTE, matColorKey } from './agenda.js?v=20261209205633';
-import { updateChapterFile, createChapterFile, createMatiere, scheduleSync } from './sync.js?v=20261209205633';
-import { returnToViewer } from './viewer.js?v=20261209205633';
-import { resumeSession } from './review.js?v=20261209205633';
-import { startPractice } from './practice.js?v=20261209205633';
+} from './ui.js?v=20261210000107';
+import { edgeTouch } from './edgeback.js?v=20261210000107';
+import { PALETTE, matColorKey } from './agenda.js?v=20261210000107';
+import { updateChapterFile, createChapterFile, createMatiere, scheduleSync } from './sync.js?v=20261210000107';
+import { returnToViewer } from './viewer.js?v=20261210000107';
+import { resumeSession } from './review.js?v=20261210000107';
+import { startPractice } from './practice.js?v=20261210000107';
 
 const filters = { text: '', mat: '', chap: '', etat: '', type: '' };
 let results = []; // [{ chapter, card }] affichés dans la liste, dans l'ordre
@@ -138,6 +139,7 @@ function renderCardList() {
     b.querySelector('.where').textContent = chapter.matiereNom + ' · ' + chapter.nom;
     b.querySelector('.q').innerHTML = escapeHtml(card.q);
     const key = chapter.id + '/' + card.id;
+    b.dataset.key = key;
     if (selecting) {
       b.classList.add('pick');
       b.setAttribute('aria-pressed', String(picked.has(key)));
@@ -157,6 +159,21 @@ function renderCardList() {
   });
   typeset(ul);
   paintMoveBar();
+  scrollToReturn(ul);
+}
+
+// Après « Retour » depuis une carte : la liste revient défilée jusqu'à elle (aussi après la mise en forme des formules).
+let returnKey = null;
+function scrollToReturn(ul) {
+  if (!returnKey) return;
+  const key = returnKey;
+  returnKey = null;
+  const go = () => {
+    const b = [...ul.querySelectorAll('button[data-key]')].find((x) => x.dataset.key === key);
+    if (b) b.scrollIntoView({ block: 'center' });
+  };
+  requestAnimationFrame(go);
+  setTimeout(go, 350);
 }
 
 // =====================================================================
@@ -305,6 +322,8 @@ function goToCard(dir) {
 }
 
 function closeEditor(card) {
+  // Retour à la liste : on la fera défiler jusqu'à la carte qu'on vient de quitter.
+  returnKey = state.edit && state.edit.cardId && !state.editReturn ? state.edit.chId + '/' + state.edit.cardId : null;
   state.edit = null;
   if (state.editReturn === 'session') return resumeSession(card);
   if (state.editReturn === 'classeur') return returnToViewer();
@@ -315,7 +334,7 @@ function bindSwipe() {
   const view = $('view-carte');
   let start = null;
   view.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1 || e.target.closest('textarea, input, select, mjx-container[display="true"]')) { start = null; return; }
+    if (e.touches.length !== 1 || edgeTouch(e) || e.target.closest('textarea, input, select, mjx-container[display="true"]')) { start = null; return; }
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
   }, { passive: true });
   view.addEventListener('touchend', (e) => {
