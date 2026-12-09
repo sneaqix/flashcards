@@ -2,8 +2,8 @@
 // des pages Notes et Emploi du temps, et ligne d'état « Dernière mise à jour : il y a X min ».
 // Le bouton n'existe que pour les comptes dont l'ENT est connecté (Réglages › Mon ENT) ; la base refuse aussi
 // la demande aux autres comptes (request_sync) et impose 5 minutes entre deux actualisations.
-import { $, state, toast } from './ui.js?v=20261206182644';
-import { entStatus, entConnected, entExpired } from './entlink.js?v=20261206182644';
+import { $, state, toast } from './ui.js?v=20261209205248';
+import { entStatus, entConnected, entExpired } from './entlink.js?v=20261209205248';
 
 let runs = null;          // dernières synchronisations (les plus récentes d'abord)
 let stopWatch = null;

@@ -1468,3 +1468,9 @@ body.asc-open .app { padding-bottom: 0; }
 #entPcHow .row { flex-wrap: nowrap; }
 #entPcHow .row input { flex: 1; min-width: 0; }
 #entPcHow .row button { flex: none; width: auto; }
+
+/* Téléphone : pas de sélection de texte par appui long ou double toucher, sauf là où l'on écrit. */
+@media (max-width: 899px) {
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea, select, [contenteditable]:not([contenteditable="false"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+}

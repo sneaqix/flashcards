@@ -3,11 +3,11 @@
 //    en apprentissage revient dans la session quand son heure arrive.
 //  - 'test' (test complet) et 'epreuve' (Avant l'épreuve) : Faux, Hésitant, Su ; seule une ligne d'historique est
 //    écrite, la planification ne change pas. Bilan à la fin, avec « Refaire les rouges et oranges ».
-import { $, renderFace, toast, setStatus, plural, showView, route, escapeHtml, textHtml, typeset } from './ui.js?v=20261206182644';
+import { $, renderFace, toast, setStatus, plural, showView, route, escapeHtml, textHtml, typeset } from './ui.js?v=20261209205248';
 import {
   ast, paquetOf, paquetLabel, typeInfo, dueTime, gradePreviews, recordGrade, logResult, setFavori, LEARN_AHEAD,
-} from './astuces-data.js?v=20261206182644';
-import { photoUrl } from './astuces-photo.js?v=20261206182644';
+} from './astuces-data.js?v=20261209205248';
+import { photoUrl } from './astuces-photo.js?v=20261209205248';
 
 const LABELS = {
   srs: ['🔴 Raté', '🟠 Hésité', '🟢 Instantané'],
