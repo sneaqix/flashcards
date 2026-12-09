@@ -9,9 +9,9 @@
 //    le serveur l'échange contre les jetons et les range chiffrés. Le site ne voit jamais de jeton.
 // La page de retour marche même sans être connecté à l'appli dans ce navigateur (le secret suffit) :
 // sur iPhone, le favori s'ouvre dans Safari alors que l'appli de l'écran d'accueil a sa propre session.
-import { $, state, setStatus, toast } from './ui.js?v=20261209205248';
-import { publicRpc } from './supa.js?v=20261209205248';
-import { loadProfile } from './account.js?v=20261209205248';
+import { $, state, setStatus, toast } from './ui.js?v=20261209205633';
+import { publicRpc } from './supa.js?v=20261209205633';
+import { loadProfile } from './account.js?v=20261209205633';
 
 // Clé publique du serveur (la clé privée n'est que dans son .env) : node server/skolengo-sync.mjs keys
 const LINK_PUBLIC_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz7pMjJqP7eWpZKEhPt9f9+k0Pb5gKXeIdRHWXCSIV660Xqils3JXjyTnwuMutX+tqBhLRRpZqXaN0R7pjEVu0kf4jj3+Bee8LQ4urqYfuuhxEcZ0IudM9BM9fC6n20FR/AhMQMHAxup9vRzUu4Fj4srgymc5nSDXR5BpAmvcgE5cCLrX5u91yC3V6amajgCMSkp1RzffGBmhE4ItE2/9nkMX8DWWhKu9ul0trqRbweQ5mi2BWHWETiweulkTdnBkLUVcrRGPhMoe52j2/J3Ez9BFWN5Jl3fLT/Rk9TCDYvaxlBri2ILM4WDUd4GucBHCexNcBJShiNffNTKPoBPytwIDAQAB';
@@ -36,10 +36,14 @@ const b64ToBytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const bytesToB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const appUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
 
+// Téléphone : le code arrive dans une page blanche (form_post) que lit le favori.
+// Ordinateur : Chrome bloque cette page ; le code est mis dans l'adresse de retour (query), que l'élève
+// copie depuis le panneau Réseau et colle dans Réglages › Mon ENT.
+const isMobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export function mbnUrl(st) {
   return AUTHORIZE + '?' + new URLSearchParams({
     client_id: CLIENT_ID, redirect_uri: 'skoapp-prod://sign-in-callback', response_type: 'code', scope: 'openid',
-    response_mode: 'form_post', state: st,
+    response_mode: isMobile() ? 'form_post' : 'query', state: st,
   });
 }
 
@@ -230,7 +234,9 @@ async function pasteCode() {
   const raw = $('entPasteCode').value;
   const m = raw.match(/OC-[A-Za-z0-9._-]{8,400}/);
   if (!m) { toast('Aucun code commençant par « OC- » dans ce que tu as collé.'); return; }
-  const st = linkState || lsGet(LS_STATE) || '';
+  // L'adresse collée contient aussi le secret de la connexion (state) : il prime.
+  const inUrl = raw.match(/[?&]state=([0-9a-f-]{36})/i);
+  const st = (inUrl && inUrl[1]) || linkState || lsGet(LS_STATE) || '';
   if (!UUID_RE.test(st)) { toast('Ouvre d\'abord le lien de connexion (étape 2), puis colle le nouveau code.'); return; }
   $('entPasteCode').value = '';
   await submitCode(m[0], st);

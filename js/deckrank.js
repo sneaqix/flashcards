@@ -2,9 +2,9 @@
 // Réglages › Ordre des paquets : on glisse les paquets classés, ou on choisit le rang dans la liste.
 // Les nouvelles cartes d'une matière sortent d'abord du paquet classé 1er, puis du 2e, etc. (store.js, dailyQueue) ;
 // les révisions des cartes déjà vues ne dépendent pas du rang.
-import * as S from './store.js?v=20261209205248';
-import { $, state, escapeHtml, plural, saveProgress } from './ui.js?v=20261209205248';
-import { scheduleSync } from './sync.js?v=20261209205248';
+import * as S from './store.js?v=20261209205633';
+import { $, state, escapeHtml, plural, saveProgress } from './ui.js?v=20261209205633';
+import { scheduleSync } from './sync.js?v=20261209205633';
 
 export function ordinal(n) { return n === 1 ? '1er' : n + 'e'; }
 

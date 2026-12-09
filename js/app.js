@@ -1,28 +1,28 @@
 // Point d'entrée : chargement, navigation entre les onglets et synchronisation automatique.
-import * as S from './store.js?v=20261209205248';
-import { GitHub } from './github.js?v=20261209205248';
-import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261209205248';
-import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261209205248';
-import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261209205248';
-import { renderCartes, bindEditor } from './editor.js?v=20261209205248';
-import { renderCram, bindPractice } from './practice.js?v=20261209205248';
-import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261209205248';
-import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261209205248';
-import { bindViewer } from './viewer.js?v=20261209205248';
-import { bindCarnets } from './carnets.js?v=20261209205248';
-import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261209205248';
-import { renderStats } from './stats.js?v=20261209205248';
-import { renderSettings, bindSettings } from './settings.js?v=20261209205248';
-import { bindEdt } from './edt.js?v=20261209205248';
-import { renderNotes, bindNotes } from './notes.js?v=20261209205248';
-import { renderClasse, bindClasse } from './classe.js?v=20261209205248';
-import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261209205248';
-import { bindTheme } from './theme.js?v=20261209205248';
-import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261209205248';
-import { bindEntLink, handleEntReturn } from './entlink.js?v=20261209205248';
-import { renderAstuces, bindAstuces } from './astuces.js?v=20261209205248';
-import { renderAstucesStats, bindAstucesStats } from './astuces-stats.js?v=20261209205248';
-import { bindAstucesChat, openChatFromLink } from './astuces-chat.js?v=20261209205248';
+import * as S from './store.js?v=20261209205633';
+import { GitHub } from './github.js?v=20261209205633';
+import { $, state, route, typeset, canSync, dailyChapters } from './ui.js?v=20261209205633';
+import { setChip, syncNow, scheduleSync, flushSync, loadDecks } from './sync.js?v=20261209205633';
+import { renderHome, bindReview, startDailyReview, dailyToday } from './review.js?v=20261209205633';
+import { renderCartes, bindEditor } from './editor.js?v=20261209205633';
+import { renderCram, bindPractice } from './practice.js?v=20261209205633';
+import { bindImport, restoreImport, openFromNotification } from './importer.js?v=20261209205633';
+import { renderClasseur, bindClasseur, loadClasseur } from './classeur.js?v=20261209205633';
+import { bindViewer } from './viewer.js?v=20261209205633';
+import { bindCarnets } from './carnets.js?v=20261209205633';
+import { renderAgenda, bindAgenda, loadAgenda, dueNow, renderTodayPanel } from './agenda.js?v=20261209205633';
+import { renderStats } from './stats.js?v=20261209205633';
+import { renderSettings, bindSettings } from './settings.js?v=20261209205633';
+import { bindEdt } from './edt.js?v=20261209205633';
+import { renderNotes, bindNotes } from './notes.js?v=20261209205633';
+import { renderClasse, bindClasse } from './classe.js?v=20261209205633';
+import { startSession, showGate, loadProfile, bindAccount } from './account.js?v=20261209205633';
+import { bindTheme } from './theme.js?v=20261209205633';
+import { registerWorker, bindNotifs, checkSubscription } from './notifs.js?v=20261209205633';
+import { bindEntLink, handleEntReturn } from './entlink.js?v=20261209205633';
+import { renderAstuces, bindAstuces } from './astuces.js?v=20261209205633';
+import { renderAstucesStats, bindAstucesStats } from './astuces-stats.js?v=20261209205633';
+import { bindAstucesChat, openChatFromLink } from './astuces-chat.js?v=20261209205633';
 
 state.views = {
   reviser: renderHome,
@@ -182,6 +182,11 @@ function bindEvents() {
     if (document.visibilityState === 'hidden') flushSync();
     else if (Date.now() - (state.config.lastSync || 0) > 60000) scheduleSync(0);
   });
+}
+
+// Téléphone : pas de zoom par pincement (Safari ignore user-scalable=no) ; le lecteur PDF a son propre zoom.
+if (matchMedia('(max-width: 899px)').matches) {
+  ['gesturestart', 'gesturechange'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
 }
 
 async function init() {

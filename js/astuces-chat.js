@@ -3,13 +3,13 @@
 // répond avec un texte et des brouillons (nouvelle astuce, modification, nouveau paquet). L'assistant ne crée rien :
 // c'est ici, quand l'élève valide un brouillon, que l'astuce est enregistrée (fonctions de js/astuces-data.js, RLS).
 // Table astuce_chat_messages et fonctions asc_* : tools/supabase-astuces-chat.sql.
-import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261209205248';
+import { $, state, escapeHtml, textHtml, typeset, toast, setStatus, plural, showView, route, renderFace } from './ui.js?v=20261209205633';
 import {
   ast, loadAstuces, paquetLabel, createPaquet, saveAstuce, typeInfo,
-} from './astuces-data.js?v=20261209205248';
-import { attachSymbar } from './symbar.js?v=20261209205248';
-import { compressPhoto } from './astuces-photo.js?v=20261209205248';
-import { openAstuce } from './astuces.js?v=20261209205248';
+} from './astuces-data.js?v=20261209205633';
+import { attachSymbar } from './symbar.js?v=20261209205633';
+import { compressPhoto } from './astuces-photo.js?v=20261209205633';
+import { openAstuce } from './astuces.js?v=20261209205633';
 
 const BUCKET = 'astuces-chat';
 const MAX_TEXT = 4000;

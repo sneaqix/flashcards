@@ -3,11 +3,11 @@
 //    certains types d'erreur, dans un ordre aléatoire.
 //  - Avant l'épreuve : les favoris des paquets choisis, plus les astuces les plus fragiles (fragility(), js/astuces-data.js).
 // Les astuces « à compléter » ne sont jamais proposées. Aucune de ces sessions ne change la planification.
-import { $, escapeHtml, textHtml, typeset, setStatus, plural, showView, route } from './ui.js?v=20261209205248';
+import { $, escapeHtml, textHtml, typeset, setStatus, plural, showView, route } from './ui.js?v=20261209205633';
 import {
   ast, matieres, paquetOf, TYPES_ERREUR, loadHistory, notesByAstuce, fragility,
-} from './astuces-data.js?v=20261209205248';
-import { startAstucesSession, shuffle } from './astuces-revision.js?v=20261209205248';
+} from './astuces-data.js?v=20261209205633';
+import { startAstucesSession, shuffle } from './astuces-revision.js?v=20261209205633';
 
 const NONE = 'none'; // case « Sans paquet »
 let mode = 'test';

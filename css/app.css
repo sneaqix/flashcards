@@ -1474,3 +1474,8 @@ body.asc-open .app { padding-bottom: 0; }
   body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   input, textarea, select, [contenteditable]:not([contenteditable="false"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 }
+
+/* Téléphone : pas de zoom du navigateur (double toucher, pincement). */
+@media (max-width: 899px) {
+  html { touch-action: pan-x pan-y; }
+}
