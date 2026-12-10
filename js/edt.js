@@ -1,9 +1,9 @@
 // Emploi du temps de Mon Bureau Numérique (Skolengo), récupéré par le serveur de la classe (server/skolengo-sync.mjs).
 // L'appli lit edt/edt.json ; le jeton ENT reste sur le serveur.
-import { matColor, PALETTE } from './agenda.js?v=20261210000107';
-import { $, state, escapeHtml, canSync, setStatus, showView } from './ui.js?v=20261210000107';
-import { edgeTouch } from './edgeback.js?v=20261210000107';
-import { showEntSync, requestEntSync } from './entsync.js?v=20261210000107';
+import { matColor, PALETTE } from './agenda.js?v=20261210235449';
+import { $, state, escapeHtml, canSync, setStatus, showView } from './ui.js?v=20261210235449';
+import { edgeTouch } from './edgeback.js?v=20261210235449';
+import { showEntSync, requestEntSync } from './entsync.js?v=20261210235449';
 
 const DATA = 'edt/edt.json';
 const LS = 'fc.edt';

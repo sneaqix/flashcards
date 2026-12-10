@@ -1,8 +1,8 @@
 // Onglet Astuces : accès aux tables Supabase (tools/supabase-astuces.sql), copie en mémoire et planification.
 // Complètement séparé des cartes : rien dans progress.json, ni dans la révision du jour. La planification
 // reprend l'algorithme des cartes (schedule() de js/scheduler.js) avec les mêmes réglages.
-import { state } from './ui.js?v=20261210000107';
-import { schedule, previewAll, formatDelay, today, retrievability, daysBetween } from './scheduler.js?v=20261210000107';
+import { state } from './ui.js?v=20261210235449';
+import { schedule, previewAll, formatDelay, today, retrievability, daysBetween } from './scheduler.js?v=20261210235449';
 
 // Types d'erreur : code enregistré, sigle affiché (avec accents), nom.
 export const TYPES_ERREUR = [

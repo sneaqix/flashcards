@@ -1,14 +1,14 @@
 // Accueil (révision du jour) et déroulement d'une session de révision.
-import * as S from './store.js?v=20261210000107';
+import * as S from './store.js?v=20261210235449';
 import {
   $, state, escapeHtml, textHtml, renderFace, typeset, toast, plural, saveProgress, activeChapters, dailyChapters, dailyOff,
   canEdit, faceContent, expectedAnswer, firstLine, chapterCounts, showView, goTab, clozeParts, isCloze, imageUrl,
-} from './ui.js?v=20261210000107';
-import { scheduleSync } from './sync.js?v=20261210000107';
-import { renderTodo, examsAhead, openAgendaItem, TYPES, matColor } from './agenda.js?v=20261210000107';
-import { docsOfChapter, showChapterDocs } from './classeur.js?v=20261210000107';
-import { openEditor } from './editor.js?v=20261210000107';
-import { startMixRound } from './practice.js?v=20261210000107';
+} from './ui.js?v=20261210235449';
+import { scheduleSync } from './sync.js?v=20261210235449';
+import { renderTodo, examsAhead, openAgendaItem, TYPES, matColor } from './agenda.js?v=20261210235449';
+import { docsOfChapter, showChapterDocs } from './classeur.js?v=20261210235449';
+import { openEditor } from './editor.js?v=20261210235449';
+import { startMixRound } from './practice.js?v=20261210235449';
 
 const GRADE_LABELS = ['À revoir', 'Difficile', 'Correct', 'Facile'];
 
@@ -473,6 +473,7 @@ function renderCloze(item) {
     input.autocomplete = 'off';
     input.autocapitalize = 'off';
     input.spellcheck = false;
+    input.setAttribute('autocorrect', 'off'); // iPhone : ni correction ni suggestions
     input.dataset.answer = p.answer;
     input.placeholder = p.hint || '…';
     input.setAttribute('aria-label', 'Trou ' + (++n) + (p.hint ? ' : ' + p.hint : ''));

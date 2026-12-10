@@ -1,8 +1,8 @@
 // Import et export de paquets Anki (.apkg).
 // Bibliothèques hébergées dans vendor/ : JSZip (zip), sql.js (SQLite), fzstd (format récent d'Anki).
-import { $, state, newId, setStatus, plural, imageUrl, clozeParts, canEdit } from './ui.js?v=20261210000107';
-import { createChapterFile, updateChapterFile } from './sync.js?v=20261210000107';
-import { buildChecklist } from './practice.js?v=20261210000107';
+import { $, state, newId, setStatus, plural, imageUrl, clozeParts, canEdit } from './ui.js?v=20261210235449';
+import { createChapterFile, updateChapterFile } from './sync.js?v=20261210235449';
+import { buildChecklist } from './practice.js?v=20261210235449';
 
 // ---------- Bibliothèques ----------
 let libs = null;

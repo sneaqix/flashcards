@@ -1,7 +1,7 @@
 // Retour par glissement depuis le bord gauche, sur téléphone dans l'appli de l'écran d'accueil
 // (iOS n'y propose aucun geste retour). La page suit le doigt ; au-delà d'un tiers de l'écran
 // (ou d'un geste rapide), on fait ce que ferait le bouton Retour de la page affichée.
-import { $, goTab, currentTab } from './ui.js?v=20261210000107';
+import { $, goTab, currentTab } from './ui.js?v=20261210235449';
 
 const EDGE = 24;          // largeur de la zone de départ, en pixels
 // Vues secondaires : leur bouton Retour.
