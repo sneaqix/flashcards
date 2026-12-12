@@ -1489,3 +1489,28 @@ body.asc-open .app { padding-bottom: 0; }
 .del-go:disabled { opacity: 0.45; cursor: default; }
 .del-undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .del-undo[hidden] { display: none; }
+
+/* Bilan de fin de séance */
+.done-stats { display: grid; gap: 12px; margin: 8px 0 16px; }
+.ds-top { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.ds-top div { display: flex; flex-direction: column; }
+.ds-top b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.ds-top .ds-big { font-size: 2rem; line-height: 1.1; }
+.ds-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--line); gap: 2px; }
+.ds-bar span { min-width: 6px; }
+.ds-bar .g1, .ds-legend i.g1 { background: var(--again); }
+.ds-bar .g2, .ds-legend i.g2 { background: var(--hard); }
+.ds-bar .g3, .ds-legend i.g3 { background: var(--good); }
+.ds-bar .g4, .ds-legend i.g4 { background: var(--accent); }
+.ds-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.9rem; }
+.ds-legend li { display: flex; align-items: center; gap: 6px; }
+.ds-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; border: 0; }
+.ds-legend b { font-variant-numeric: tabular-nums; }
+.ds-note { margin: 0; font-size: 0.8rem; }
+.done-missed .dm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.done-missed h3 { margin: 0; }
+.dm-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.dm-card { width: 100%; text-align: left; justify-items: start; display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--again); border-radius: 10px; background: var(--card); color: inherit; font: inherit; cursor: pointer; contain: inline-size; overflow-x: auto; }
+.dm-meta { font-size: 0.75rem; color: var(--muted); }
+.dm-r { padding-top: 6px; border-top: 1px dashed var(--line); color: var(--muted); }
+.dm-r[hidden] { display: none; }

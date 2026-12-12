@@ -1,14 +1,14 @@
 // Accueil (révision du jour) et déroulement d'une session de révision.
-import * as S from './store.js?v=20261212141312';
+import * as S from './store.js?v=20261212224744';
 import {
   $, state, escapeHtml, textHtml, renderFace, typeset, toast, plural, saveProgress, activeChapters, dailyChapters, dailyOff,
   canEdit, faceContent, expectedAnswer, firstLine, chapterCounts, showView, goTab, clozeParts, isCloze, imageUrl,
-} from './ui.js?v=20261212141312';
-import { scheduleSync } from './sync.js?v=20261212141312';
-import { renderTodo, examsAhead, openAgendaItem, TYPES, matColor } from './agenda.js?v=20261212141312';
-import { docsOfChapter, showChapterDocs } from './classeur.js?v=20261212141312';
-import { openEditor } from './editor.js?v=20261212141312';
-import { startMixRound } from './practice.js?v=20261212141312';
+} from './ui.js?v=20261212224744';
+import { scheduleSync } from './sync.js?v=20261212224744';
+import { renderTodo, examsAhead, openAgendaItem, TYPES, matColor } from './agenda.js?v=20261212224744';
+import { docsOfChapter, showChapterDocs } from './classeur.js?v=20261212224744';
+import { openEditor } from './editor.js?v=20261212224744';
+import { startMixRound } from './practice.js?v=20261212224744';
 
 const GRADE_LABELS = ['À revoir', 'Difficile', 'Correct', 'Facile'];
 
@@ -267,6 +267,7 @@ export function startSession(items, mode, label) {
   state.session = {
     mode, label, main, learn, total: items.length, answered: 0, firstOk: 0, time: 0,
     history: [], seen: new Set(), cur: null, shownAt: 0, view: null,
+    firsts: new Map(), fails: new Map(), // note du 1er passage et nombre de « À revoir », pour le bilan
   };
   state.finished = null;
   state.lastMode = mode;
@@ -542,9 +543,12 @@ function grade(g) {
   const snapshot = {
     cur: item, main: s.main.slice(), learn: s.learn.map((e) => ({ ...e })),
     answered: s.answered, firstOk: s.firstOk, time: s.time, seen: new Set(s.seen), undo: null,
+    firsts: new Map(s.firsts), fails: new Map(s.fails),
   };
   const first = !s.seen.has(item.key);
   s.seen.add(item.key);
+  if (first) s.firsts.set(item.key, { g, item });
+  if (g === 1) s.fails.set(item.key, (s.fails.get(item.key) || 0) + 1);
   s.time += Math.min(ms, 60000);
   if (s.mode === 'srs') {
     snapshot.undo = S.recordAnswer(state.progress, item, g, first, ms);
@@ -565,12 +569,67 @@ function grade(g) {
   nextCard();
 }
 
+// ---------- Bilan de fin de séance ----------
+const GRADES = [[4, 'Facile'], [3, 'Correct'], [2, 'Difficile'], [1, 'À revoir']];
+const fmtTime = (ms) => {
+  const sec = Math.round(ms / 1000);
+  return ms < 1000 ? '< 1 s' : sec < 60 ? sec + ' s' : Math.floor(sec / 60) + ' min' + (sec % 60 ? ' ' + String(sec % 60).padStart(2, '0') + ' s' : '');
+};
+function renderDoneStats(s) {
+  const box = $('doneStats');
+  const firsts = [...(s.firsts || new Map()).values()];
+  const n = firsts.length;
+  if (!n) { box.innerHTML = ''; $('doneMissed').hidden = true; return; }
+  const count = (g) => firsts.filter((f) => f.g === g).length;
+  const ok = firsts.filter((f) => f.g > 1).length;
+  const pct = Math.round((ok / n) * 100);
+  box.innerHTML =
+    '<div class="ds-top"><div><b class="ds-big">' + pct + ' %</b><span class="sub">sues du premier coup</span></div>' +
+    '<div><b>' + fmtTime(s.time) + '</b><span class="sub">au total</span></div>' +
+    '<div><b>' + fmtTime(s.time / n) + '</b><span class="sub">par carte</span></div></div>' +
+    '<div class="ds-bar" role="img" aria-label="Répartition des notes au premier passage">' +
+    GRADES.map(([g]) => { const c = count(g); return c ? '<span class="g' + g + '" style="flex:' + c + '"></span>' : ''; }).join('') + '</div>' +
+    '<ul class="ds-legend">' + GRADES.map(([g, label]) => '<li><i class="g' + g + '"></i>' + label + ' <b>' + count(g) + '</b></li>').join('') + '</ul>' +
+    '<p class="sub ds-note">Note donnée au premier passage de chaque carte.</p>';
+  // Cartes ratées : « À revoir » au moins une fois, les plus ratées d'abord.
+  const missed = firsts.filter((f) => f.g === 1 || (s.fails.get(f.item.key) || 0) > 0)
+    .sort((a, b) => (s.fails.get(b.item.key) || 0) - (s.fails.get(a.item.key) || 0));
+  $('doneMissed').hidden = !missed.length;
+  if (!missed.length) return;
+  $('doneMissedTitle').textContent = plural(missed.length, 'carte ratée', 'cartes ratées');
+  const ul = $('doneMissedList');
+  ul.innerHTML = '';
+  missed.forEach(({ item }) => {
+    const f = faceContent(item);
+    const nb = s.fails.get(item.key) || 0;
+    const li = document.createElement('li');
+    li.innerHTML = '<button type="button" class="dm-card" aria-expanded="false"><span class="dm-meta">' + escapeHtml(item.chapter ? item.chapter.nom : '') +
+      (nb > 1 ? ' · ratée ' + nb + ' fois' : '') + '</span><span class="dm-q"></span><span class="dm-r" hidden></span></button>';
+    li.querySelector('.dm-q').innerHTML = textHtml(f.q);
+    li.querySelector('.dm-r').innerHTML = textHtml(f.r);
+    const btn = li.querySelector('button');
+    btn.addEventListener('click', () => {
+      const r = li.querySelector('.dm-r');
+      r.hidden = !r.hidden;
+      btn.setAttribute('aria-expanded', String(!r.hidden));
+    });
+    ul.appendChild(li);
+  });
+  typeset(ul);
+  $('doneRetry').onclick = () => {
+    const items = missed.map(({ item }) => { const { kind, ...rest } = item; return rest; });
+    state.finished = null;
+    startSession(S.shuffle(items), 'cram', 'Cartes ratées');
+  };
+}
+
 function finishSession() {
   const s = state.session;
   const min = Math.round(s.time / 60000);
   $('doneText').textContent = plural(s.answered, 'carte terminée', 'cartes terminées') + ', ' +
     plural(s.firstOk, 'sue', 'sues') + ' du premier coup' + (min ? ', en ' + min + ' min' : '') + '.' +
     (s.mode !== 'srs' ? ' Ta progression n\'a pas été modifiée.' : '');
+  renderDoneStats(s);
   state.finished = s;
   $('doneUndo').hidden = !s.history.length;
   state.session = null;
@@ -594,7 +653,7 @@ export function undoLast() {
     saveProgress();
     scheduleSync(20000);
   }
-  Object.assign(s, { cur: snap.cur, main: snap.main, learn: snap.learn, answered: snap.answered, firstOk: snap.firstOk, time: snap.time, seen: snap.seen });
+  Object.assign(s, { cur: snap.cur, main: snap.main, learn: snap.learn, answered: snap.answered, firstOk: snap.firstOk, time: snap.time, seen: snap.seen, firsts: snap.firsts, fails: snap.fails });
   showCurrent(true);
   toast('Réponse annulée : choisis à nouveau.');
 }

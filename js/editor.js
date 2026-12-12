@@ -1,16 +1,16 @@
 // Onglet Cartes : recherche dans toutes les matières, filtres et éditeur de cartes.
-import * as S from './store.js?v=20261212141312';
-import { retrievability } from './scheduler.js?v=20261212141312';
+import * as S from './store.js?v=20261212224744';
+import { retrievability } from './scheduler.js?v=20261212224744';
 import {
   $, state, escapeHtml, renderFace, typeset, toast, setStatus, plural, canEdit, newId,
   showView, route, firstLine, imageUrl, faceContent, saveProgress,
-} from './ui.js?v=20261212141312';
-import { edgeTouch } from './edgeback.js?v=20261212141312';
-import { PALETTE, matColorKey } from './agenda.js?v=20261212141312';
-import { updateChapterFile, createChapterFile, createMatiere, scheduleSync } from './sync.js?v=20261212141312';
-import { returnToViewer } from './viewer.js?v=20261212141312';
-import { resumeSession } from './review.js?v=20261212141312';
-import { startPractice } from './practice.js?v=20261212141312';
+} from './ui.js?v=20261212224744';
+import { edgeTouch } from './edgeback.js?v=20261212224744';
+import { PALETTE, matColorKey } from './agenda.js?v=20261212224744';
+import { updateChapterFile, createChapterFile, createMatiere, scheduleSync } from './sync.js?v=20261212224744';
+import { returnToViewer } from './viewer.js?v=20261212224744';
+import { resumeSession } from './review.js?v=20261212224744';
+import { startPractice } from './practice.js?v=20261212224744';
 
 const filters = { text: '', mat: '', chap: '', etat: '', type: '' };
 let results = []; // [{ chapter, card }] affichés dans la liste, dans l'ordre

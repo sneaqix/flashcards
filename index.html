@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261212141312">
-<link rel="stylesheet" href="css/themes.css?v=20261212141312">
+<link rel="stylesheet" href="css/app.css?v=20261212224744">
+<link rel="stylesheet" href="css/themes.css?v=20261212224744">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -104,10 +104,19 @@
     <div class="panel">
       <h2>Session terminée</h2>
       <p id="doneText"></p>
+      <div id="doneStats" class="done-stats"></div>
       <div class="row">
         <button id="back" class="primary" type="button">Continuer</button>
         <button id="doneUndo" class="ghost" type="button" hidden>↶ Annuler la dernière réponse</button>
       </div>
+    </div>
+    <div id="doneMissed" class="panel done-missed" hidden>
+      <div class="dm-head">
+        <h3 id="doneMissedTitle">Cartes ratées</h3>
+        <button id="doneRetry" class="ghost small" type="button">Revoir ces cartes</button>
+      </div>
+      <p class="sub">Touche une carte pour voir sa réponse.</p>
+      <ul id="doneMissedList" class="dm-list"></ul>
     </div>
   </section>
 
@@ -1364,7 +1373,7 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261212141312"></script>
+<script type="module" src="js/app.js?v=20261212224744"></script>
 <dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
   <h2 id="entReturnTitle">Connexion à ton ENT</h2>
   <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>
