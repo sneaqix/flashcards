@@ -1482,3 +1482,10 @@ body.asc-open .app { padding-bottom: 0; }
 
 /* Glissement retour depuis le bord gauche (js/edgeback.js) */
 .view.edge-drag { will-change: transform; box-shadow: -10px 0 28px rgb(0 0 0 / 0.28); background: var(--bg); position: relative; z-index: 5; }
+
+/* Cartes : suppression de plusieurs cartes */
+.del-go { width: 100%; background: transparent; color: var(--again); border: 1px solid var(--again); border-radius: var(--r2, 10px); padding: 9px 12px; font: inherit; font-weight: 600; cursor: pointer; }
+.del-go.armed { background: var(--again); color: #fff; }
+.del-go:disabled { opacity: 0.45; cursor: default; }
+.del-undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.del-undo[hidden] { display: none; }

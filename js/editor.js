@@ -1,16 +1,16 @@
 // Onglet Cartes : recherche dans toutes les matières, filtres et éditeur de cartes.
-import * as S from './store.js?v=20261210235449';
-import { retrievability } from './scheduler.js?v=20261210235449';
+import * as S from './store.js?v=20261212141312';
+import { retrievability } from './scheduler.js?v=20261212141312';
 import {
   $, state, escapeHtml, renderFace, typeset, toast, setStatus, plural, canEdit, newId,
   showView, route, firstLine, imageUrl, faceContent, saveProgress,
-} from './ui.js?v=20261210235449';
-import { edgeTouch } from './edgeback.js?v=20261210235449';
-import { PALETTE, matColorKey } from './agenda.js?v=20261210235449';
-import { updateChapterFile, createChapterFile, createMatiere, scheduleSync } from './sync.js?v=20261210235449';
-import { returnToViewer } from './viewer.js?v=20261210235449';
-import { resumeSession } from './review.js?v=20261210235449';
-import { startPractice } from './practice.js?v=20261210235449';
+} from './ui.js?v=20261212141312';
+import { edgeTouch } from './edgeback.js?v=20261212141312';
+import { PALETTE, matColorKey } from './agenda.js?v=20261212141312';
+import { updateChapterFile, createChapterFile, createMatiere, scheduleSync } from './sync.js?v=20261212141312';
+import { returnToViewer } from './viewer.js?v=20261212141312';
+import { resumeSession } from './review.js?v=20261212141312';
+import { startPractice } from './practice.js?v=20261212141312';
 
 const filters = { text: '', mat: '', chap: '', etat: '', type: '' };
 let results = []; // [{ chapter, card }] affichés dans la liste, dans l'ordre
@@ -600,8 +600,10 @@ function setSelecting(on) {
 function paintMoveBar() {
   if (!selecting) return;
   const n = picked.size;
-  $('moveCount').textContent = n ? plural(n, 'carte sélectionnée', 'cartes sélectionnées') : 'Touche les cartes à déplacer';
+  $('moveCount').textContent = n ? plural(n, 'carte sélectionnée', 'cartes sélectionnées') : 'Touche les cartes à déplacer ou supprimer';
   $('moveGo').disabled = !n || !$('moveTarget').value || !canEdit();
+  disarmDelete();
+  $('delGo').disabled = !n || !canEdit();
   const shown = results.slice(0, MAX_SHOWN);
   const all = shown.length && shown.every(({ chapter, card }) => picked.has(chapter.id + '/' + card.id));
   $('selectAll').textContent = all ? 'Tout désélectionner' : 'Tout sélectionner';
@@ -625,6 +627,88 @@ function moveProgress(from, oldId, to, newCardId) {
     p.cards[b] = { ...p.cards[a], last: now };
     p.cards[a] = { state: 'new', last: now };
   });
+}
+
+// ---------- Suppression de plusieurs cartes (deuxième appui pour confirmer, annulable 10 s) ----------
+let delArmed = 0, delArmTimer = null, undoData = null, undoTimer = null;
+function disarmDelete() {
+  delArmed = 0;
+  clearTimeout(delArmTimer);
+  const b = $('delGo');
+  b.classList.remove('armed');
+  b.textContent = 'Supprimer';
+}
+function clickDelete() {
+  if (!picked.size) return;
+  if (Date.now() < delArmed) { disarmDelete(); deleteSelected(); return; }
+  delArmed = Date.now() + 4000;
+  const b = $('delGo');
+  b.classList.add('armed');
+  b.textContent = 'Confirmer la suppression de ' + plural(picked.size, 'carte', 'cartes');
+  clearTimeout(delArmTimer);
+  delArmTimer = setTimeout(disarmDelete, 4000);
+}
+async function deleteSelected() {
+  const groups = new Map(); // chapitre -> identifiants à supprimer
+  picked.forEach((k) => {
+    const i = k.indexOf('/');
+    const ch = state.byId.get(k.slice(0, i));
+    if (!ch) return;
+    if (!groups.has(ch)) groups.set(ch, new Set());
+    groups.get(ch).add(k.slice(i + 1));
+  });
+  const total = [...groups.values()].reduce((n, set) => n + set.size, 0);
+  if (!total) return;
+  $('delGo').disabled = $('moveGo').disabled = true;
+  $('moveCount').textContent = 'Suppression de ' + plural(total, 'carte', 'cartes') + '…';
+  const undo = []; // { ch, removed: [{ idx, card }] } pour « Annuler » (la progression n'est pas effacée)
+  try {
+    for (const [ch, ids] of groups) {
+      const removed = [];
+      await updateChapterFile(ch, (list) => {
+        removed.length = 0;
+        list.forEach((c, idx) => { if (ids.has(c.id)) removed.push({ idx, card: c }); });
+        return list.filter((c) => !ids.has(c.id));
+      }, 'Supprime ' + plural(ids.size, 'carte', 'cartes') + ' : ' + ch.nom);
+      if (removed.length) undo.push({ ch, removed: removed.slice() });
+    }
+    setSelecting(false);
+    showUndo(undo, undo.reduce((n, u) => n + u.removed.length, 0));
+  } catch (e) {
+    if (undo.length) showUndo(undo, undo.reduce((n, u) => n + u.removed.length, 0));
+    toast('Suppression interrompue : ' + e.message + '. Recharge l\'appli avant de réessayer.');
+    paintMoveBar();
+  }
+}
+function showUndo(data, n) {
+  undoData = data;
+  $('delUndoMsg').textContent = plural(n, 'carte supprimée', 'cartes supprimées') + '.';
+  $('delUndoBtn').disabled = false;
+  $('delUndo').hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { $('delUndo').hidden = true; undoData = null; }, 10000);
+}
+async function undoDelete() {
+  const data = undoData;
+  if (!data) return;
+  undoData = null;
+  clearTimeout(undoTimer);
+  $('delUndoBtn').disabled = true;
+  $('delUndoMsg').textContent = 'Restauration…';
+  try {
+    for (const { ch, removed } of data) {
+      await updateChapterFile(ch, (list) => {
+        const have = new Set(list.map((c) => c.id));
+        removed.forEach(({ idx, card }) => { if (!have.has(card.id)) list.splice(Math.min(idx, list.length), 0, card); });
+        return list;
+      }, 'Restaure ' + plural(removed.length, 'carte', 'cartes') + ' : ' + ch.nom);
+    }
+    $('delUndo').hidden = true;
+    renderCardList();
+    toast(plural(data.reduce((n, u) => n + u.removed.length, 0), 'carte restaurée', 'cartes restaurées') + ', avec leur progression.');
+  } catch (e) {
+    $('delUndoMsg').textContent = 'Restauration impossible : ' + e.message;
+  }
 }
 
 async function moveSelected() {
@@ -686,6 +770,8 @@ export function bindEditor() {
   $('selectAll').addEventListener('click', toggleAll);
   $('moveTarget').addEventListener('change', paintMoveBar);
   $('moveGo').addEventListener('click', moveSelected);
+  $('delGo').addEventListener('click', clickDelete);
+  $('delUndoBtn').addEventListener('click', undoDelete);
   $('filtersReset').addEventListener('click', () => {
     Object.assign(filters, { text: '', mat: '', chap: '', etat: '', type: '' });
     renderCartes();

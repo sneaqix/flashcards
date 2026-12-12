@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261210235449">
-<link rel="stylesheet" href="css/themes.css?v=20261210235449">
+<link rel="stylesheet" href="css/app.css?v=20261212141312">
+<link rel="stylesheet" href="css/themes.css?v=20261212141312">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -201,6 +201,11 @@
           <select id="moveTarget"></select>
           <button id="moveGo" class="primary small" type="button" disabled>Déplacer</button>
         </div>
+        <button id="delGo" class="del-go" type="button" disabled>Supprimer</button>
+      </div>
+      <div id="delUndo" class="del-undo" role="status" hidden>
+        <span id="delUndoMsg"></span>
+        <button id="delUndoBtn" class="ghost small" type="button">Annuler</button>
       </div>
       <div class="row">
         <button id="newCard" class="primary" type="button">Ajouter une carte</button>
@@ -1359,7 +1364,7 @@ window.MathJax = {
 };
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
-<script type="module" src="js/app.js?v=20261210235449"></script>
+<script type="module" src="js/app.js?v=20261212141312"></script>
 <dialog id="entReturnDlg" class="note-dlg ent-return" aria-labelledby="entReturnTitle">
   <h2 id="entReturnTitle">Connexion à ton ENT</h2>
   <p id="entReturnMsg" class="ent-sync busy" role="status">Connexion en cours…</p>

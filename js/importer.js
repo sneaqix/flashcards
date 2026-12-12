@@ -4,12 +4,12 @@
 import {
   $, state, escapeHtml, typeset, toast, setStatus, plural, newId, showView,
   faceContent, route, canSync, canGenerate, fileToBase64,
-} from './ui.js?v=20261210235449';
-import { updateChapterFile, createChapterFile } from './sync.js?v=20261210235449';
-import { addDocument } from './classeur.js?v=20261210235449';
-import { showChapterCards } from './editor.js?v=20261210235449';
-import { rankedDecks, rankOptions, setDeckRank } from './deckrank.js?v=20261210235449';
-import * as S from './store.js?v=20261210235449';
+} from './ui.js?v=20261212141312';
+import { updateChapterFile, createChapterFile } from './sync.js?v=20261212141312';
+import { addDocument } from './classeur.js?v=20261212141312';
+import { showChapterCards } from './editor.js?v=20261212141312';
+import { rankedDecks, rankOptions, setDeckRank } from './deckrank.js?v=20261212141312';
+import * as S from './store.js?v=20261212141312';
 
 const MAX_MB = 20;
 const TYPES = ['classique', 'qcm', 'trou', 'saisie'];
