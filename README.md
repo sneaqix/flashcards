@@ -126,8 +126,8 @@ server/flashcards-pdf.service  service systemd qui fait tourner le script
   SUPABASE_SECRET_KEY=sb_secret_...
   ```
 - Installation : `sudo apt install python3-websockets`, puis
-  `sudo cp server/flashcards-pdf.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-pdf`.
-  Journal : `journalctl -u flashcards-pdf -f`. Après une mise à jour du script : `sudo systemctl restart flashcards-pdf`.
+  `cp server/flashcards-pdf.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now flashcards-pdf`.
+  Journal : `journalctl --user -u flashcards-pdf -f`. Après une mise à jour du script : `systemctl --user restart flashcards-pdf`.
 - `claude` est lancé en mode `--restricted` avec seulement Read et Write, dans un dossier temporaire, sans la clé
   dans son environnement : il ne voit que le PDF et le fichier de cartes qu'il écrit.
 
@@ -213,8 +213,8 @@ server/flashcards-assistant.service  service systemd
   propres variables (`SUPABASE_SECRET_KEY`, `VAPID_PRIVATE_JWK`).
 - Ordre d'installation : `tools/supabase-astuces.sql`, activation du compte (`features.astuces`), puis
   `tools/supabase-astuces-chat.sql`, la clé dédiée dans le `.env`, enfin le service.
-- Installation : `sudo cp server/flashcards-assistant.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-assistant`.
-  Journal : `journalctl -u flashcards-assistant -f`. Après une mise à jour : `sudo systemctl restart flashcards-assistant`.
+- Installation : `cp server/flashcards-assistant.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now flashcards-assistant`.
+  Journal : `journalctl --user -u flashcards-assistant -f`. Après une mise à jour : `systemctl --user restart flashcards-assistant`.
 
 ## Classeur
 
@@ -262,8 +262,8 @@ server/flashcards-notify.timer   chaque heure pile, de 5 h à 23 h
 ```
 
 - Installation : `sudo apt install nodejs`, puis
-  `sudo cp server/flashcards-notify.service server/flashcards-notify.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-notify.timer`.
-- Journal : `journalctl -u flashcards-notify` (rappels) et `journalctl -u flashcards-pdf` (confirmations, cartes générées).
+  `cp server/flashcards-notify.service server/flashcards-notify.timer ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now flashcards-notify.timer`.
+- Journal : `journalctl --user -u flashcards-notify` (rappels) et `journalctl --user -u flashcards-pdf` (confirmations, cartes générées).
 - Essai sans envoi : `node server/notify.mjs reminders --dry` ; test sur un compte : `node server/notify.mjs test <identifiant>`.
 
 Sur iPhone (iOS 16.4 ou plus) : Safari → Partager → Sur l'écran d'accueil, ouvrir l'appli depuis l'icône,
@@ -324,8 +324,37 @@ js/entlink.js                       Réglages › Mon ENT, favori et retour de M
 
 - Installation : `sudo apt install npm`, `cd server && npm ci`, `node server/skolengo-sync.mjs keys` (crée les
   clés et affiche la clé publique à mettre dans `js/entlink.js`), puis
-  `sudo cp server/flashcards-skolengo.service server/flashcards-skolengo.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now flashcards-skolengo.timer`.
+  `cp server/flashcards-skolengo.service server/flashcards-skolengo.timer ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now flashcards-skolengo.timer`.
 - Ouvrir la connexion : fonction `entConnect` d'un compte (phase de test), puis `ent_open = true` dans `app_config`.
 - Essai sans rien écrire : `node server/skolengo-sync.mjs run --all --only <identifiant> --dry` ;
   état : `node server/skolengo-sync.mjs status`.
-- Journal : `journalctl -u flashcards-skolengo` (minuteur) et `journalctl -u flashcards-pdf` (connexions, « Actualiser »).
+- Journal : `journalctl --user -u flashcards-skolengo` (minuteur) et `journalctl --user -u flashcards-pdf` (connexions, « Actualiser »).
+
+## Services du serveur (systemd --user)
+
+Depuis décembre 2026, les services tournent en **`systemd --user`** (utilisateur `louison`, linger activé), comme ceux d'annales-tsi. On les pilote donc sans sudo, et le tableau de bord du Dell (dell-dashboard) peut les redémarrer.
+
+| Unité | Rôle |
+|---|---|
+| `flashcards-assistant.service` | assistant de l'onglet Astuces |
+| `flashcards-pdf.service` | génération de cartes depuis les PDF |
+| `flashcards-notify.timer` → `.service` | rappels, chaque heure de 5 h à 23 h |
+| `flashcards-skolengo.timer` → `.service` | synchronisation Skolengo, toutes les 4 h |
+
+Tout (ré)installer après une modification des fichiers `server/*.service|timer` :
+
+```bash
+cd ~/flashcards && git pull
+cp server/flashcards-*.service server/flashcards-*.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now flashcards-assistant flashcards-pdf flashcards-notify.timer flashcards-skolengo.timer
+systemctl --user restart flashcards-assistant flashcards-pdf
+```
+
+Migration depuis les anciens services système (à faire une seule fois, avec sudo) :
+
+```bash
+sudo systemctl disable --now flashcards-assistant.service flashcards-pdf.service flashcards-notify.timer flashcards-skolengo.timer
+sudo rm /etc/systemd/system/flashcards-{assistant,pdf,notify,skolengo}.service /etc/systemd/system/flashcards-{notify,skolengo}.timer
+sudo systemctl daemon-reload
+```

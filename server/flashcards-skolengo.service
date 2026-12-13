@@ -6,16 +6,12 @@
 # Journal :      journalctl -u flashcards-skolengo
 [Unit]
 Description=Flashcards : synchronisation Skolengo (emploi du temps, devoirs, notes)
-Wants=network-online.target
-After=network-online.target
 
 [Service]
 Type=oneshot
-User=louison
-Group=louison
-WorkingDirectory=/home/louison
-ExecStartPre=/usr/bin/mkdir -p /home/louison/.cache/flashcards-skolengo
-ExecStart=/usr/bin/flock -w 600 /home/louison/.cache/flashcards-skolengo/lock /usr/bin/node /home/louison/flashcards/server/skolengo-sync.mjs run --all
+WorkingDirectory=%h
+ExecStartPre=/usr/bin/mkdir -p %h/.cache/flashcards-skolengo
+ExecStart=/usr/bin/flock -w 600 %h/.cache/flashcards-skolengo/lock /usr/bin/node %h/flashcards/server/skolengo-sync.mjs run --all
 Environment=LANG=fr_FR.UTF-8 TZ=Europe/Paris
 # Une quarantaine de comptes : environ 40 minutes.
 TimeoutStartSec=3h
