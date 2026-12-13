@@ -10,6 +10,7 @@
 //   node server/notify.mjs test <identifiant>      notification de test sur les appareils d'un compte
 //   node server/notify.mjs push <uuid> '<json>'    notification { title, body, tag, url } (server/skolengo-sync.mjs)
 //   node server/notify.mjs pubkey                  clé publique VAPID (à mettre dans js/notifs.js)
+//   node server/notify.mjs dashboard [--dry]        résumé des cartes du jour pour dell-dashboard (aussi fait à chaque « reminders »)
 //
 // Abonnements : document notifications/config.json de chaque compte (table docs), écrit par le site.
 // État : notifications/state.json (rappels déjà envoyés, abonnements expirés), écrit ici.
@@ -21,7 +22,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runReminders, normalizeState, SUBJECT } from '../tools/reminders.mjs';
+import { runReminders, normalizeState, computeToday, SUBJECT } from '../tools/reminders.mjs';
 import { sendPush } from '../tools/webpush.mjs';
 
 const CONFIG = 'notifications/config.json';
@@ -44,7 +45,7 @@ function loadEnv() {
   let jwk = null;
   try { jwk = JSON.parse(env.VAPID_PRIVATE_JWK || ''); } catch (e) { /* vérifié ci-dessous */ }
   if (!jwk || jwk.kty !== 'EC' || !jwk.d || !jwk.x || !jwk.y) fail('VAPID_PRIVATE_JWK absente ou invalide dans ' + file + ' (JSON sur une seule ligne).');
-  return { url, key: env.SUPABASE_SECRET_KEY, jwk };
+  return { url, key: env.SUPABASE_SECRET_KEY, jwk, dashboardAccount: process.env.DASHBOARD_ACCOUNT || env.DASHBOARD_ACCOUNT || '' };
 }
 function fail(msg) { console.error('ERREUR ' + msg); process.exit(2); }
 
@@ -105,6 +106,39 @@ async function saveState(uid, state, version) {
   if (!(await putDoc(uid, STATE, toText(state), version))) console.log('État non enregistré (modifié en même temps).');
 }
 
+// Toutes les données utiles d'un compte : paquets, progression, agenda.
+async function loadAccountData(uid) {
+  const docs = new Map();
+  for (let offset = 0; ; offset += 1000) {
+    const page = await api('GET', '/rest/v1/docs?select=path,content&user_id=eq.' + uid
+      + '&or=(path.like.decks/*,path.in.(progress.json,agenda.json))&order=path&limit=1000&offset=' + offset);
+    page.forEach((r) => docs.set(r.path, r.content));
+    if (page.length < 1000) break;
+  }
+  const json = (p, fb = null) => { try { return docs.has(p) ? JSON.parse(docs.get(p)) : fb; } catch (err) { return fb; } };
+  return { index: json('decks/index.json', { matieres: [] }), deck: (f) => json('decks/' + f), progress: json('progress.json'), agenda: json('agenda.json', { items: [] }) };
+}
+
+// ---------- Résumé pour dell-dashboard ----------
+// Si DASHBOARD_ACCOUNT=<identifiant> est dans ~/.config/flashcards-worker/.env, chaque passage écrit
+// les cartes du jour de CE compte seulement dans ~/.cache/flashcards-notify/dashboard.json (chmod 600).
+// Le tableau de bord lit ce fichier : aucun accès Supabase de son côté.
+const DASHBOARD_FILE = process.env.FC_DASHBOARD_FILE || path.join(os.homedir(), '.cache/flashcards-notify/dashboard.json');
+async function writeDashboard() {
+  const username = (ENV.dashboardAccount || '').toLowerCase();
+  if (!username) return;
+  const p = await api('GET', '/rest/v1/profiles?select=id&username=eq.' + e(username));
+  if (!p.length) { console.log('Résumé dashboard : compte introuvable : ' + username); return; }
+  const r = await computeToday(await loadAccountData(p[0].id));
+  const out = { at: new Date().toISOString(), username, ...r };
+  if (dry) { console.log('[essai] résumé dashboard', JSON.stringify(out)); return; }
+  fs.mkdirSync(path.dirname(DASHBOARD_FILE), { recursive: true, mode: 0o700 });
+  const tmp = DASHBOARD_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 });
+  fs.renameSync(tmp, DASHBOARD_FILE);
+  console.log('Résumé dashboard : ' + r.total + ' carte(s) à revoir pour ' + username);
+}
+
 // ---------- Rappels ----------
 async function reminders() {
   let only = opt('--user');
@@ -132,17 +166,7 @@ async function reminders() {
       const changed = await runReminders({
         cfg, jwk: ENV.jwk, state, dry, event, who, hour,
         onGone: (id, d) => (dry ? null : removeDevice(uid, id, d.sub.endpoint)),
-        loadData: async () => {
-          const docs = new Map();
-          for (let offset = 0; ; offset += 1000) {
-            const page = await api('GET', '/rest/v1/docs?select=path,content&user_id=eq.' + uid
-              + '&or=(path.like.decks/*,path.in.(progress.json,agenda.json))&order=path&limit=1000&offset=' + offset);
-            page.forEach((r) => docs.set(r.path, r.content));
-            if (page.length < 1000) break;
-          }
-          const json = (p, fb = null) => { try { return docs.has(p) ? JSON.parse(docs.get(p)) : fb; } catch (err) { return fb; } };
-          return { index: json('decks/index.json', { matieres: [] }), deck: (f) => json('decks/' + f), progress: json('progress.json'), agenda: json('agenda.json', { items: [] }) };
-        },
+        loadData: () => loadAccountData(uid),
       });
       if (changed) await saveState(uid, state, stDoc ? stDoc.version : null);
     } catch (err) {
@@ -151,6 +175,10 @@ async function reminders() {
     }
   }
   console.log('Comptes traités :', rows.length, '· erreurs :', errors, dry ? '(essai, rien envoyé)' : '');
+  // Passage horaire normal (pas un --user ponctuel) : résumé pour dell-dashboard.
+  if (!only) {
+    try { await writeDashboard(); } catch (err) { errors++; console.error('Résumé dashboard · ERREUR ' + err.message); }
+  }
   if (errors) process.exitCode = 1;
 }
 
@@ -250,8 +278,8 @@ function pubkey() {
   console.log(pub.toString('base64url'));
 }
 
-const commands = { reminders, job, test, push, pubkey };
-if (!commands[cmd]) fail('commande inconnue. Usage : reminders | job <id> | test <identifiant> | push <uuid> <json> | pubkey');
+const commands = { reminders, job, test, push, pubkey, dashboard: writeDashboard };
+if (!commands[cmd]) fail('commande inconnue. Usage : reminders | dashboard | job <id> | test <identifiant> | push <uuid> <json> | pubkey');
 try {
   await commands[cmd]();
 } catch (err) {

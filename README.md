@@ -358,3 +358,10 @@ sudo systemctl disable --now flashcards-assistant.service flashcards-pdf.service
 sudo rm /etc/systemd/system/flashcards-{assistant,pdf,notify,skolengo}.service /etc/systemd/system/flashcards-{notify,skolengo}.timer
 sudo systemctl daemon-reload
 ```
+
+## Résumé pour dell-dashboard
+
+À chaque passage horaire, `flashcards-notify` écrit le nombre de cartes du jour **d'un seul compte** dans `~/.cache/flashcards-notify/dashboard.json` (chmod 600) : total, nouvelles, détail par matière, série, révisé aujourd'hui. Le calcul est le même que dans l'appli (`computeToday` dans `tools/reminders.mjs`, partagé avec les rappels). Le tableau de bord du Dell lit ce fichier, sans aucun accès à Supabase de son côté.
+
+- Activer : `DASHBOARD_ACCOUNT=<identifiant>` dans `~/.config/flashcards-worker/.env`.
+- Écrire tout de suite : `node ~/flashcards/server/notify.mjs dashboard` (`--dry` pour seulement afficher).
