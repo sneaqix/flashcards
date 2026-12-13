@@ -23,6 +23,43 @@ export function normalizeState(state) {
 // loadData() → { index, deck(file), progress, agenda } : appelé seulement si un rappel est dû.
 // onGone(id, device) : abonnement expiré (404 / 410).
 // Renvoie true si l'état a changé.
+// Cartes du jour d'un compte, calculées exactement comme dans l'appli (file du jour + préparation
+// des DS et colles du calendrier). Utilisé par les rappels et par le résumé pour dell-dashboard.
+export async function computeToday(data, day) {
+  const S = await import('../js/store.js');
+  day = day || S.today();
+  const index = data.index || { matieres: [] };
+  const loadChapters = () => index.matieres.flatMap((m) => m.chapitres.map((file) => {
+    const d = data.deck(file);
+    return d && { id: d.id, nom: d.nom, cartes: d.cartes || [], matiere: m.id, matiereNom: m.nom };
+  }).filter(Boolean));
+  const progress = S.normalize(data.progress);
+  const inactive = new Set(progress.settings.inactive || []);
+  const chapters = loadChapters().filter((c) => !inactive.has(c.id));
+  const matNames = new Map(chapters.map((c) => [c.matiere, c.matiereNom]));
+  const allChapters = loadChapters();
+  const byId = new Map(allChapters.map((c) => [c.id, c]));
+  const agendaData = data.agenda || { items: [] };
+  const exams = (agendaData.items || []).filter((it) => !it.done && (it.type === 'ds' || it.type === 'colle') && it.date);
+  const off = new Set(Array.isArray(progress.settings.dailyOff) ? progress.settings.dailyOff : ['francais']);
+  const q = S.dailyWithExams(progress, chapters.filter((c) => !off.has(c.matiere)), exams, byId);
+  const bySubject = {};
+  q.items.forEach((it) => {
+    const m = it.chapter.matiere;
+    bySubject[m] = bySubject[m] || { total: 0, fresh: 0 };
+    bySubject[m].total++;
+    if (it.kind === 'new') bySubject[m].fresh++;
+  });
+  const subjects = Object.entries(bySubject).filter(([, v]) => v.total > 0).sort((a, b) => b[1].total - a[1].total)
+    .map(([m, v]) => ({ id: m, name: matNames.get(m) || m, total: v.total, fresh: v.fresh }));
+  const total = subjects.reduce((n, x) => n + x.total, 0);
+  const fresh = subjects.reduce((n, x) => n + x.fresh, 0);
+  const reviewedToday = S.dayTotals(progress, day).r > 0;
+  let i = reviewedToday ? 0 : 1, serie = 0;
+  while (S.dayTotals(progress, S.addDays(day, -i)).r > 0) { serie++; i++; }
+  return { day, total, fresh, reviewedToday, serie, subjects, reviewedCount: S.dayTotals(progress, day).r };
+}
+
 export async function runReminders({ cfg, jwk, state, loadData, dry = false, event = 'schedule', log = console.log, onGone = null, who = '', hour = null }) {
   if (cfg.tz) process.env.TZ = cfg.tz; // avant tout calcul de date
   const S = await import('../js/store.js');
@@ -88,37 +125,8 @@ export async function runReminders({ cfg, jwk, state, loadData, dry = false, eve
   } else if (needRevision || needSerie) {
     // ---------- Cartes du jour (comme dans l'appli) ----------
     const data = await loadData();
-    const index = data.index || { matieres: [] };
-    const loadChapters = () => index.matieres.flatMap((m) => m.chapitres.map((file) => {
-      const d = data.deck(file);
-      return d && { id: d.id, nom: d.nom, cartes: d.cartes || [], matiere: m.id, matiereNom: m.nom };
-    }).filter(Boolean));
-    const progress = S.normalize(data.progress);
-    const inactive = new Set(progress.settings.inactive || []);
-    const chapters = loadChapters().filter((c) => !inactive.has(c.id));
-    const matNames = new Map(chapters.map((c) => [c.matiere, c.matiereNom]));
-    // La Révision du jour inclut la préparation des DS et colles du calendrier.
-    const allChapters = loadChapters();
-    const byId = new Map(allChapters.map((c) => [c.id, c]));
-    const agendaData = data.agenda || { items: [] };
-    const exams = (agendaData.items || []).filter((it) => !it.done && (it.type === 'ds' || it.type === 'colle') && it.date);
-    const off = new Set(Array.isArray(progress.settings.dailyOff) ? progress.settings.dailyOff : ['francais']);
-    const q = S.dailyWithExams(progress, chapters.filter((c) => !off.has(c.matiere)), exams, byId);
-    // Compte par matière : la file du jour (préparation des DS comprise).
-    q.bySubject = {};
-    q.items.forEach((it) => {
-      const m = it.chapter.matiere;
-      q.bySubject[m] = q.bySubject[m] || { total: 0, fresh: 0 };
-      q.bySubject[m].total++;
-      if (it.kind === 'new') q.bySubject[m].fresh++;
-    });
-    const subjects = Object.entries(q.bySubject).filter(([, v]) => v.total > 0).sort((a, b) => b[1].total - a[1].total);
-    const total = subjects.reduce((s, [, v]) => s + v.total, 0);
-    const fresh = subjects.reduce((s, [, v]) => s + v.fresh, 0);
-    const reviewedToday = S.dayTotals(progress, day).r > 0;
-    let i = reviewedToday ? 0 : 1, serie = 0;
-    while (S.dayTotals(progress, S.addDays(day, -i)).r > 0) { serie++; i++; }
-    const detail = subjects.map(([m, v]) => (matNames.get(m) || m) + ' ' + v.total).join(' · ');
+    const { total, fresh, reviewedToday, serie, subjects } = await computeToday(data, day);
+    const detail = subjects.map((x) => x.name + ' ' + x.total).join(' · ');
 
     if (needRevision) {
       if (!dry) state.sent.revision = day;
