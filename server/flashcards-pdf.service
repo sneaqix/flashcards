@@ -4,18 +4,14 @@
 # Journal :      journalctl -u flashcards-pdf -f
 [Unit]
 Description=Flashcards : génération de cartes depuis les PDF envoyés
-Wants=network-online.target
-After=network-online.target
 StartLimitIntervalSec=600
 StartLimitBurst=10
 
 [Service]
 Type=simple
-User=louison
-Group=louison
-WorkingDirectory=/home/louison
-ExecStart=/usr/bin/python3 -u /home/louison/flashcards/server/pdf-worker.py
-Environment=PYTHONUNBUFFERED=1 LANG=fr_FR.UTF-8 PATH=/home/louison/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h
+ExecStart=/usr/bin/python3 -u %h/flashcards/server/pdf-worker.py
+Environment=PYTHONUNBUFFERED=1 LANG=fr_FR.UTF-8 PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Restart=always
 RestartSec=15
 TimeoutStopSec=20
@@ -30,4 +26,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
